@@ -1,16 +1,20 @@
 import { describe, expect, it } from 'vitest';
-import type { PointLayer, PolygonLayer } from '#lib/place/types.js';
+import { ASSET_TYPES as REAL_ASSET_TYPES } from '#lib/place/real/assets.js';
+import type { PointLayer, PolygonLayer, Provenance } from '#lib/place/types.js';
 import {
 	ASSET_TYPES,
 	buildLayers,
 	CENTRAL_LONDON,
 	circlePolygon,
 	countByType,
+	DEFAULT_HIDDEN_TYPES,
 	DEFAULT_RADIUS_KM,
 	filterByText,
 	filterItems,
+	formatIncome,
 	formatKm,
 	haversineKm,
+	nearestItems,
 	radiusOptions,
 	REGISTERED_ADDRESS_CAVEAT,
 	resolveCentre,
@@ -18,25 +22,19 @@ import {
 	sortItems,
 	type AroundItem
 } from './logic.js';
-import {
-	ILLUSTRATIVE_ASSETS,
-	ILLUSTRATIVE_LOCAL_CHARITIES,
-	ILLUSTRATIVE_SERVICES,
-	registeredAddressProvenance
-} from './data.js';
+import { registeredAddressProvenance } from './data.js';
 
 const item = (over: Partial<AroundItem>): AroundItem => ({
 	id: 'x',
 	group: 'assets',
 	type: 'library',
-	name: 'Sample library A1',
+	name: 'Central Library',
 	lat: 51.5,
 	lng: -0.1,
 	distanceKm: 1,
 	locationKind: 'asset_location',
 	operator: 'Local authority',
-	illustrative: true,
-	sourceLabel: 'Illustrative',
+	sourceLabel: 'OpenStreetMap',
 	...over
 });
 
@@ -87,17 +85,38 @@ describe('formatKm and haversineKm', () => {
 	it('measures about 1 km for 0.009 degrees of latitude', () => {
 		expect(haversineKm({ lat: 51.5, lng: 0 }, { lat: 51.509, lng: 0 })).toBeCloseTo(1.0, 1);
 	});
+	it('shows unreported income as No data and a reported zero as £0', () => {
+		expect(formatIncome(null)).toBe('Latest income: No data');
+		expect(formatIncome(0)).toBe('Latest income £0');
+		expect(formatIncome(16759)).toBe('Latest income £16,759');
+	});
+});
+
+describe('categories', () => {
+	it('uses the community assets export vocabulary for asset types', () => {
+		expect(ASSET_TYPES.map((t) => t.id)).toEqual([...REAL_ASSET_TYPES]);
+		expect(ASSET_TYPES.every((t) => t.label && t.color)).toBe(true);
+	});
+	it('hides national charities by default', () => {
+		expect(DEFAULT_HIDDEN_TYPES).toEqual(['national_charity']);
+	});
 });
 
 describe('filtering and counting', () => {
 	const items = [
-		item({ id: 'a', type: 'library', name: 'Sample library A' }),
-		item({ id: 'b', type: 'school', name: 'Sample school B', operator: null }),
+		item({ id: 'a', type: 'library', name: 'Central Library' }),
+		item({
+			id: 'b',
+			type: 'school',
+			name: 'Alpha School',
+			operator: null,
+			detail: 'Primary school'
+		}),
 		item({
 			id: 'c',
 			group: 'services',
-			type: 'swimming',
-			name: 'Sample swimming session C',
+			type: 'activity:water-outdoor',
+			name: 'Kayak taster',
 			sourceLabel: 'Open Sessions'
 		}),
 		item({
@@ -105,7 +124,6 @@ describe('filtering and counting', () => {
 			group: 'charities',
 			type: 'peer',
 			name: 'Real Peer',
-			illustrative: false,
 			sourceLabel: 'Charity register'
 		})
 	];
@@ -124,11 +142,15 @@ describe('filtering and counting', () => {
 			filterItems(items, { groups, hiddenTypes: [], text: 'open sessions' }).map((i) => i.id)
 		).toEqual(['c']);
 		expect(filterByText(items, 'LIBRARY').map((i) => i.id)).toEqual(['a']);
+		expect(filterByText(items, 'primary').map((i) => i.id)).toEqual(['b']);
+		expect(filterByText(items, 'outdoor').map((i) => i.id)).toEqual(['c']);
 	});
 	it('counts every known type, with explicit zeros', () => {
 		const counts = countByType(items);
 		expect(counts.library).toBe(1);
 		expect(counts.care_home).toBe(0);
+		expect(counts.national_charity).toBe(0);
+		expect(counts['activity:dance']).toBe(0);
 		expect(Object.keys(counts)).toEqual(expect.arrayContaining(ASSET_TYPES.map((t) => t.id)));
 	});
 	it('sorts with missing distances last in both directions', () => {
@@ -143,18 +165,23 @@ describe('filtering and counting', () => {
 });
 
 describe('buildLayers', () => {
+	const source = (source_id: string): Provenance => ({
+		...registeredAddressProvenance('2026-12-04'),
+		source_id,
+		evidence_type: 'directory_listing'
+	});
 	const provenance = {
 		registered: registeredAddressProvenance('2026-12-04'),
-		localCharities: ILLUSTRATIVE_LOCAL_CHARITIES,
-		assets: ILLUSTRATIVE_ASSETS,
-		services: ILLUSTRATIVE_SERVICES
+		nearbyCharities: [source('ccew-register')],
+		assets: [source('dfe-gias')],
+		services: [source('opensessions-oruk')]
 	};
 	const items = [
 		item({ id: 'a', type: 'library' }),
 		item({
 			id: 's',
 			group: 'services',
-			type: 'swimming',
+			type: 'activity:water-outdoor',
 			locationKind: 'service_location',
 			sourceLabel: 'Open Sessions'
 		}),
@@ -168,7 +195,6 @@ describe('buildLayers', () => {
 			id: 'p',
 			group: 'charities',
 			type: 'peer',
-			illustrative: false,
 			locationKind: 'registered_address',
 			href: 'https://example.org'
 		})
@@ -190,24 +216,57 @@ describe('buildLayers', () => {
 			for (const p of l.points) expect(l.colorByCategory?.[p.category]).toBeTruthy();
 		}
 	});
-	it('marks illustrative layers and keeps real registered addresses unmarked but caveated', () => {
-		expect(byId['around:assets'].illustrative).toBe(true);
-		expect(byId['around:services'].illustrative).toBe(true);
-		expect(byId['around:charities-local'].illustrative).toBe(true);
-		const real = byId['around:charities'] as PointLayer;
-		expect(real.illustrative).toBe(false);
-		expect(real.caveat).toBe(REGISTERED_ADDRESS_CAVEAT);
-		expect(real.points[0].href).toBe('https://example.org');
+	it('marks no layer illustrative and caveats every registered address', () => {
+		expect(layers.every((l) => l.illustrative === false)).toBe(true);
+		const workspace = byId['around:charities'] as PointLayer;
+		expect(workspace.caveat).toBe(REGISTERED_ADDRESS_CAVEAT);
+		expect(workspace.points[0].href).toBe('https://example.org');
+		expect(workspace.provenance).toEqual(provenance.registered);
+		const nearby = byId['around:charities-local'] as PointLayer;
+		expect(nearby.caveat).toBe(REGISTERED_ADDRESS_CAVEAT);
+		expect(nearby.provenance).toEqual(provenance.nearbyCharities);
 		expect((byId['around:services'] as PointLayer).caveat).toMatch(/service location/i);
 	});
-	it('shows unknown operators as No data in popups', () => {
+	it('shows unknown operators as No data, and no operator line where the source has none', () => {
 		const l = buildLayers({
 			centre: CENTRAL_LONDON,
 			radiusKm: 2,
-			items: [item({ operator: null })],
+			items: [
+				item({ id: 'unknown', operator: null }),
+				item({ id: 'none', operator: undefined, detail: 'Primary school' })
+			],
 			provenance
 		});
-		expect((l[1] as PointLayer).points[0].detail).toContain('Run by: No data');
+		const [unknown, none] = (l[1] as PointLayer).points;
+		expect(unknown.detail).toContain('Run by: No data');
+		expect(none.detail).not.toContain('Run by');
+		expect(none.detail).toContain('Primary school');
+	});
+	it('draws at most the nearest points per layer, but always your charity and peers', () => {
+		const many = [
+			...[3, 1, 2].map((d) => item({ id: `a${d}`, distanceKm: d })),
+			...[5, 4].map((d) =>
+				item({
+					id: `p${d}`,
+					group: 'charities',
+					type: 'peer',
+					locationKind: 'registered_address',
+					distanceKm: d
+				})
+			)
+		];
+		const l = buildLayers({
+			centre: CENTRAL_LONDON,
+			radiusKm: 5,
+			items: many,
+			provenance,
+			maxPointsPerLayer: 2
+		});
+		const assets = l.find((x) => x.id === 'around:assets') as PointLayer;
+		expect(assets.points.map((p) => p.id)).toEqual(['around:a1', 'around:a2']);
+		expect(assets.title).toBe('Community assets (nearest 2 of 3)');
+		expect((l.find((x) => x.id === 'around:charities') as PointLayer).points).toHaveLength(2);
+		expect(nearestItems(many, 10)).toBe(many);
 	});
 	it('publishes no point layer for an empty group', () => {
 		const l = buildLayers({ centre: CENTRAL_LONDON, radiusKm: 2, items: [], provenance });

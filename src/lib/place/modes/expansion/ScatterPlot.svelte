@@ -1,17 +1,20 @@
 <script lang="ts">
 	/**
-	 * Scatter plot: one dot per borough, provision per 10,000 residents across, need rate up.
+	 * Scatter plot: one dot per borough, provision per 10,000 residents across, need up.
 	 * The 3x3 background matches the bivariate legend. Hover or focus shows raw values; click selects.
+	 * A value far beyond the rest (e.g. the City of London, with a small resident population) is drawn
+	 * at the edge and named below, so it does not squash the other boroughs. Class breaks use every value.
 	 */
 	import { BIVARIATE_COLORS, bivariateColor, bivariateLabel, type Breaks, type Classified } from './bivariate.js';
-	import type { ExpansionRow, NeedIndicator } from './data.js';
-	import { formatPer10k, needText, provisionText } from './format.js';
+	import type { Activity, ExpansionRow, NeedIndicator } from './data.js';
+	import { formatNeedTick, formatNeedValue, formatPer10k, needText, provisionText } from './format.js';
 	import { SELECTED_COLOR } from './layers.js';
-	import { linear, niceDomain } from './scale.js';
+	import { axisCap, linear, niceDomain } from './scale.js';
 
 	let {
 		rows,
 		indicator,
+		activity,
 		needBreaks,
 		provisionBreaks,
 		selectedCode,
@@ -19,6 +22,7 @@
 	}: {
 		rows: Classified<ExpansionRow>[];
 		indicator: NeedIndicator;
+		activity: Activity;
 		needBreaks: Breaks | null;
 		provisionBreaks: Breaks | null;
 		selectedCode: string | null;
@@ -27,24 +31,30 @@
 
 	const W = 360;
 	const H = 270;
-	const M = { top: 12, right: 14, bottom: 42, left: 50 };
+	const M = { top: 12, right: 14, bottom: 42, left: 54 };
 
 	const plotted = $derived(rows.filter((r) => r.cell !== null));
 	const missing = $derived(rows.filter((r) => r.cell === null));
 
-	const x = $derived(niceDomain(0, Math.max(0, ...plotted.map((r) => r.provision.per10k ?? 0)), 4));
-	const y = $derived(
-		niceDomain(
-			Math.min(...plotted.map((r) => r.need.rate ?? 0)),
-			Math.max(...plotted.map((r) => r.need.rate ?? 0)),
-			4
-		)
-	);
+	const xOf = (r: ExpansionRow) => r.provision.per10k ?? 0;
+	const yOf = (r: ExpansionRow) => r.need.value ?? 0;
+	const xs = $derived(plotted.map(xOf));
+	const ys = $derived(plotted.map(yOf));
+
+	const x = $derived(niceDomain(0, axisCap(xs) ?? Math.max(0, ...xs), 4));
+	const y = $derived(niceDomain(Math.min(...ys), axisCap(ys) ?? Math.max(...ys), 4));
 	const sx = $derived(linear(x.domain, [M.left, W - M.right]));
 	const sy = $derived(linear(y.domain, [H - M.bottom, M.top]));
 	const yStep = $derived(y.ticks.length > 1 ? y.ticks[1] - y.ticks[0] : 1);
 
 	const clamp = (v: number, [lo, hi]: [number, number]) => Math.min(hi, Math.max(lo, v));
+	const px = (r: ExpansionRow) => sx(clamp(xOf(r), x.domain));
+	const py = (r: ExpansionRow) => sy(clamp(yOf(r), y.domain));
+
+	/** Boroughs beyond the plotted range: drawn at the edge with a dashed outline and named below. */
+	const offScale = $derived(plotted.filter((r) => xOf(r) > x.domain[1] || yOf(r) > y.domain[1]));
+	const offScaleCodes = $derived(new Set(offScale.map((r) => r.code)));
+
 	const xEdges = $derived(
 		provisionBreaks
 			? [x.domain[0], clamp(provisionBreaks[0], x.domain), clamp(provisionBreaks[1], x.domain), x.domain[1]]
@@ -56,12 +66,10 @@
 
 	let hovered = $state<Classified<ExpansionRow> | null>(null);
 	const tip = $derived(
-		hovered && hovered.provision.per10k !== null && hovered.need.rate !== null
-			? { row: hovered, left: sx(hovered.provision.per10k) / W, top: sy(hovered.need.rate) / H }
+		hovered && hovered.provision.per10k !== null && hovered.need.value !== null
+			? { row: hovered, left: px(hovered) / W, top: py(hovered) / H }
 			: null
 	);
-
-	const pct = (v: number) => `${(v * 100).toFixed(yStep < 0.01 ? 1 : 0)}%`;
 
 	function onkey(e: KeyboardEvent, row: ExpansionRow) {
 		if (e.key === 'Enter' || e.key === ' ') {
@@ -71,11 +79,15 @@
 	}
 </script>
 
+<p class="axes-note">
+	Up: {indicator.label}. Across: local charities tagged {activity.label} (UK-CAT {activity.code}) per 10,000
+	residents.
+</p>
 <div class="scatter">
 	<svg
 		viewBox="0 0 {W} {H}"
 		role="group"
-		aria-label="Scatter plot of {indicator.label.toLowerCase()} against relevant provision per 10,000 residents, one dot per borough. Use the table view for the same values as text."
+		aria-label="Scatter plot of {indicator.label.toLowerCase()} against local charities tagged {activity.label.toLowerCase()} per 10,000 residents, one dot per borough. Use the table view for the same values as text."
 	>
 		{#if xEdges && yEdges}
 			<g aria-hidden="true">
@@ -107,25 +119,27 @@
 				<text x={sx(t)} y={H - M.bottom + 14} text-anchor="middle">{formatPer10k(t).replace(/\.0$/, '')}</text>
 			{/each}
 			{#each y.ticks as t (t)}
-				<text x={M.left - 6} y={sy(t) + 3.5} text-anchor="end">{pct(t)}</text>
+				<text x={M.left - 6} y={sy(t) + 3.5} text-anchor="end">{formatNeedTick(t, indicator, yStep)}</text>
 			{/each}
 			<text class="title" x={(M.left + W - M.right) / 2} y={H - 6} text-anchor="middle"
-				>Relevant provision per 10,000 residents →</text
+				>Provision per 10,000 residents →</text
 			>
 			<text
 				class="title"
 				transform="translate(12 {(M.top + H - M.bottom) / 2}) rotate(-90)"
-				text-anchor="middle">Need: {indicator.label} →</text
+				text-anchor="middle">Need →</text
 			>
 		</g>
 
 		{#each plotted as row (row.code)}
 			{@const selected = row.code === selectedCode}
+			{@const off = offScaleCodes.has(row.code)}
 			<circle
 				class="dot"
 				class:selected
-				cx={sx(row.provision.per10k ?? 0)}
-				cy={sy(row.need.rate ?? 0)}
+				class:off
+				cx={px(row)}
+				cy={py(row)}
 				r={selected ? 7 : 5}
 				fill={bivariateColor(row.cell)}
 				stroke={selected ? SELECTED_COLOR : '#0f2f2c'}
@@ -135,7 +149,7 @@
 				aria-pressed={selected}
 				aria-label="{row.name}. {bivariateLabel(row.cell)}. Need {needText(row, indicator)}. Provision {provisionText(
 					row
-				)}."
+				)}.{off ? ' Off the scale, drawn at the edge.' : ''}"
 				onclick={() => onselect(row)}
 				onkeydown={(e) => onkey(e, row)}
 				onpointerenter={() => (hovered = row)}
@@ -163,6 +177,17 @@
 	{/if}
 </div>
 
+{#if offScale.length}
+	<p class="missing">
+		Off the scale, drawn at the edge with a dashed outline:
+		{offScale
+			.map(
+				(r) =>
+					`${r.name} (${formatPer10k(r.provision.per10k)} per 10,000 residents; need ${formatNeedValue(r.need.value, indicator)})`
+			)
+			.join('; ')}. Still classified with every other borough.
+	</p>
+{/if}
 {#if missing.length}
 	<p class="missing">
 		Not plotted, No data: {missing.map((r) => r.name).join(', ')}.
@@ -172,6 +197,16 @@
 <style>
 	.scatter {
 		position: relative;
+	}
+
+	.axes-note {
+		margin: 0;
+		font-size: 0.76rem;
+		color: var(--ink-soft);
+	}
+
+	.dot.off {
+		stroke-dasharray: 2 1.5;
 	}
 
 	svg {

@@ -1,7 +1,8 @@
 /**
  * Turns a one-line question into Place filters. Deterministic keyword matching, always used.
  * The optional model route returns the same `PlaceFilters` shape and is checked with
- * `validateFilters`, so both paths produce values from the same vocabulary.
+ * `validateFilters`, so both paths produce values from the same vocabulary: real indicator ids
+ * from the registry and real point kinds (asset types, charities, services).
  */
 import { LONDON_BOROUGHS } from '../../boroughs.js';
 import {
@@ -21,9 +22,9 @@ import {
 
 export type PlaceFilters = {
 	mode: ModeId | null;
-	/** Need indicator id from INDICATORS. */
+	/** Registry indicator id, one of INDICATORS. */
 	indicator: string | null;
-	/** Point types from ASSET_TYPES, in the order they were mentioned. */
+	/** Point kinds from ASSET_TYPES (real asset types, `charity`, `service`), in the order mentioned. */
 	assetTypes: string[];
 	radiusKm: number | null;
 	/** ONS borough code (E09…). */

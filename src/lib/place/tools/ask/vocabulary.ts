@@ -1,8 +1,16 @@
 /**
  * The words the Ask tool understands, and the filter values they map to. The keyword parser and
  * the model prompt both use this list, so the model can only ever choose values listed here.
+ *
+ * Indicator ids are real ids from the indicator registry (static/place/data/indicators/registry.json,
+ * read by `real/indicators.ts`), and each label is that registry entry's label. Point kinds are the
+ * real community-asset types from `real/assets.ts`, plus charities (registered addresses, from
+ * `real/charities.ts`) and services (Open Sessions listings, from `real/services.ts`).
+ * The list is static so the parser stays synchronous and deterministic; `data.ts` reads the live
+ * registry for each chosen indicator's levels, period and sources.
  */
 import { LONDON_BOROUGHS } from '../../boroughs.js';
+import type { AssetType } from '../../real/assets.js';
 
 export const MODE_IDS = ['around', 'needs', 'expansion'] as const;
 export type ModeId = (typeof MODE_IDS)[number];
@@ -65,14 +73,19 @@ export const MODE_KEYWORDS: { id: ModeId; keywords: string[] }[] = [
 	}
 ];
 
-export type IndicatorDef = { id: string; label: string; source: string; keywords: string[] };
+/** `id` is a registry indicator id; `label` is the registry label. */
+export type IndicatorDef = { id: string; label: string; keywords: string[] };
 
-/** Need indicators named in the Place spec. Ids are what `p.indicator` holds in the URL. */
+/**
+ * Need indicators a question can name. Every id is in the indicator registry. Where the registry
+ * has the same measure at two resolutions, the finer published one is used (e.g. LSOA 65+ rather
+ * than MSOA 65+). Ranks and deciles are never offered: deprivation words map to published scores.
+ */
 export const INDICATORS: IndicatorDef[] = [
+	// Population and age
 	{
-		id: 'age_65_plus',
-		label: 'Aged 65 and over',
-		source: 'Census 2021',
+		id: 'census21_age_65_plus',
+		label: 'Residents aged 65 and over',
 		keywords: [
 			'older people',
 			'older person',
@@ -92,33 +105,83 @@ export const INDICATORS: IndicatorDef[] = [
 		]
 	},
 	{
-		id: 'bad_health',
-		label: 'Bad or very bad health',
-		source: 'Census 2021',
+		id: 'c21_age_75plus',
+		label: 'Residents aged 75 and over (share of residents)',
+		keywords: ['aged 75', '75+', 'over 75s', 'over-75s']
+	},
+	{
+		id: 'c21_age_85plus',
+		label: 'Residents aged 85 and over (share of residents)',
+		keywords: ['aged 85', '85+', 'over 85s', 'over-85s', 'oldest old']
+	},
+	{
+		id: 'c21_age_0to4',
+		label: 'Children aged 0 to 4 (share of residents)',
+		keywords: ['under 5s', 'under-5s', 'under fives', 'under-fives', 'early years', 'babies', 'toddlers', 'preschool children']
+	},
+	{
+		id: 'c21_age_0to15',
+		label: 'Children aged 0 to 15 (share of residents)',
+		keywords: ['children', 'kids', 'under 16s', 'under-16s']
+	},
+	{
+		id: 'c21_age_0to17',
+		label: 'Children and young people aged 0 to 17 (share of residents)',
+		keywords: ['children and young people', 'under 18s', 'under-18s']
+	},
+	{
+		id: 'c21_age_16to24',
+		label: 'Young people aged 16 to 24 (share of residents)',
+		keywords: ['young people', 'young adults', '16 to 24', '16-24']
+	},
+	{
+		id: 'c21_pop_usual_residents',
+		label: 'Usual resident population',
+		keywords: ['population', 'how many people live']
+	},
+	// Health, disability and care
+	{
+		id: 'census21_bad_health',
+		label: 'Residents in bad or very bad health',
 		keywords: ['bad health', 'very bad health', 'poor health', 'ill health', 'ill-health']
 	},
 	{
-		id: 'disability',
-		label: 'Disability',
-		source: 'Census 2021',
-		keywords: ['disability', 'disabilities', 'disabled']
+		id: 'census21_disabled_limited_a_lot',
+		label: 'Disabled under the Equality Act, day-to-day activities limited a lot',
+		keywords: ['disability', 'disabilities', 'disabled', 'disabled people']
 	},
 	{
-		id: 'unpaid_care',
-		label: 'Provides unpaid care',
-		source: 'Census 2021',
+		id: 'census21_unpaid_care_20h_plus',
+		label: 'Residents providing 20+ hours unpaid care a week',
 		keywords: ['unpaid care', 'unpaid carers', 'carers', 'young carers', 'caring responsibilities']
 	},
+	// Income and poverty
 	{
-		id: 'no_car',
-		label: 'Households with no car or van',
-		source: 'Census 2021',
-		keywords: ['no car', 'no cars', 'without a car', 'car-free', 'car free', 'no vehicle', 'car ownership']
+		id: 'dwp_cilif_rel_bhc',
+		label: 'Children (under 16) in relative low income families, before housing costs',
+		keywords: [
+			'child poverty',
+			'children in poverty',
+			'children in low income families',
+			'children in low-income families',
+			'low income families',
+			'low-income families'
+		]
 	},
 	{
-		id: 'social_rented',
-		label: 'Social rented housing',
-		source: 'Census 2021',
+		id: 'dwp_cilif_rel_ahc',
+		label: 'Children (under 16) in relative low income families, after housing costs',
+		keywords: ['child poverty after housing costs', 'after housing costs']
+	},
+	{
+		id: 'fp24_households_fuel_poor',
+		label: 'Households in fuel poverty (LILEE)',
+		keywords: ['fuel poverty', 'fuel poor', 'energy bills', 'cold homes', 'heating costs']
+	},
+	// Housing and homelessness
+	{
+		id: 'census21_hh_social_rented',
+		label: 'Households in social rented housing',
 		keywords: [
 			'social housing',
 			'social rented',
@@ -130,72 +193,143 @@ export const INDICATORS: IndicatorDef[] = [
 		]
 	},
 	{
-		id: 'unemployed',
-		label: 'Unemployed',
-		source: 'Census 2021',
+		id: 'mhclg_hl_owed_duty',
+		label: 'Households assessed as owed a prevention or relief duty (quarter)',
+		keywords: ['homelessness', 'homeless', 'homelessness duty', 'homelessness assessments']
+	},
+	{
+		id: 'mhclg_hl_prevention_duty',
+		label: 'Households threatened with homelessness, prevention duty owed (quarter)',
+		keywords: ['threatened with homelessness', 'at risk of homelessness', 'homelessness prevention']
+	},
+	{
+		id: 'mhclg_ta_households',
+		label: 'Households in temporary accommodation (snapshot)',
+		keywords: ['temporary accommodation', 'households in temporary accommodation']
+	},
+	{
+		id: 'mhclg_ta_households_with_children',
+		label: 'Households with children in temporary accommodation (snapshot)',
+		keywords: ['children in temporary accommodation', 'families in temporary accommodation']
+	},
+	{
+		id: 'mhclg_ta_bnb_households',
+		label: 'Households in B&B temporary accommodation (snapshot)',
+		keywords: ['bed and breakfast', 'bed and breakfast accommodation']
+	},
+	// Work and skills
+	{
+		id: 'census21_unemployed',
+		label: 'Residents aged 16+ who are unemployed',
 		keywords: ['unemployment', 'unemployed', 'jobless', 'out of work', 'worklessness']
 	},
 	{
-		id: 'no_qualifications',
-		label: 'No qualifications',
-		source: 'Census 2021',
+		id: 'census21_no_qualifications',
+		label: 'Residents aged 16+ with no qualifications',
 		keywords: ['no qualifications', 'without qualifications', 'low skills']
 	},
+	// Language
 	{
-		id: 'language_not_english',
-		label: 'Main language not English',
-		source: 'Census 2021',
+		id: 'c21_mainlang_not_english',
+		label: 'Main language is not English',
 		keywords: [
 			'main language not english',
+			'main language is not english',
 			'english not main language',
 			'non-english speakers',
-			'non english speakers',
+			'non english speakers'
+		]
+	},
+	{
+		id: 'census21_cannot_speak_english_well',
+		label: 'Residents who cannot speak English well or at all',
+		keywords: [
+			'cannot speak english',
+			"can't speak english",
 			'limited english',
+			'poor english',
 			'esol',
 			'english as a second language',
 			'language barriers'
 		]
 	},
 	{
-		id: 'imd_2025',
-		label: 'Index of Multiple Deprivation 2025 (composite)',
-		source: 'MHCLG English Indices of Deprivation',
+		id: 'census21_hh_no_english_main_language',
+		label: 'Households where no one has English as a main language',
+		keywords: ['households where no one speaks english', 'no one speaks english']
+	},
+	// Transport
+	{
+		id: 'census21_hh_no_car',
+		label: 'Households with no car or van',
+		keywords: ['no car', 'no cars', 'without a car', 'car-free', 'car free', 'no vehicle', 'car ownership']
+	},
+	// Deprivation (IMD 2025, composite index): published scores only, never ranks or deciles
+	{
+		id: 'imd25_imd_score',
+		label: 'IoD2025 Index of Multiple Deprivation: score',
 		keywords: ['deprivation', 'deprived', 'imd', 'multiple deprivation', 'disadvantaged areas']
 	},
 	{
-		id: 'fuel_poverty',
-		label: 'Fuel poverty',
-		source: 'DESNZ',
-		keywords: ['fuel poverty', 'fuel poor', 'energy bills', 'cold homes', 'heating costs']
+		id: 'imd25_income_score',
+		label: 'IoD2025 Income Deprivation domain: score',
+		keywords: ['income deprivation', 'low income', 'poverty']
 	},
 	{
-		id: 'children_low_income',
-		label: 'Children in low-income families',
-		source: 'DWP',
-		keywords: [
-			'child poverty',
-			'children in poverty',
-			'children in low income families',
-			'children in low-income families',
-			'low income families',
-			'low-income families'
-		]
+		id: 'imd25_idaopi_score',
+		label: 'IoD2025 Income Deprivation Affecting Older People Index (IDAOPI): score',
+		keywords: ['pensioner poverty', 'older people in poverty', 'income deprivation affecting older people', 'idaopi']
 	},
 	{
-		id: 'homelessness',
-		label: 'Homelessness and temporary accommodation',
-		source: 'MHCLG',
-		keywords: ['homelessness', 'homeless', 'temporary accommodation', 'rough sleeping', 'rough sleepers']
+		id: 'imd25_idaci_score',
+		label: 'IoD2025 Income Deprivation Affecting Children Index (IDACI): score',
+		keywords: ['income deprivation affecting children', 'idaci']
+	},
+	{
+		id: 'imd25_employment_score',
+		label: 'IoD2025 Employment Deprivation domain: score',
+		keywords: ['employment deprivation']
+	},
+	{
+		id: 'imd25_education_score',
+		label: 'IoD2025 Education, Skills and Training domain: score',
+		keywords: ['education deprivation', 'skills deprivation']
+	},
+	{
+		id: 'imd25_health_score',
+		label: 'IoD2025 Health Deprivation and Disability domain: score',
+		keywords: ['health deprivation']
+	},
+	{
+		id: 'imd25_crime_score',
+		label: 'IoD2025 Crime domain: score',
+		keywords: ['crime', 'crime deprivation']
+	},
+	{
+		id: 'imd25_barriers_score',
+		label: 'IoD2025 Barriers to Housing and Services domain: score',
+		keywords: ['barriers to housing and services', 'access to services']
+	},
+	{
+		id: 'imd25_living_env_score',
+		label: 'IoD2025 Living Environment domain: score',
+		keywords: ['living environment', 'poor housing conditions']
 	}
 ];
 
-export type AssetTypeDef = { id: string; label: string; keywords: string[] };
+/** Charities and services are point kinds too, but come from their own loaders, not the assets export. */
+export type PointKindId = AssetType | 'charity' | 'service';
 
-/** Things that can be shown as points. `p.assets` holds a comma-separated list of these ids. */
+export type AssetTypeDef = { id: PointKindId; label: string; keywords: string[] };
+
+/**
+ * Things that can be shown as points. `p.assets` holds a comma-separated list of these ids. Every
+ * real asset type except `other` is listed, under the id used by `real/assets.ts`.
+ */
 export const ASSET_TYPES: AssetTypeDef[] = [
 	{
 		id: 'charity',
-		label: 'Charities (registered addresses)',
+		label: 'Charities (registered address, not a service location)',
 		keywords: [
 			'charities',
 			'charity',
@@ -209,29 +343,34 @@ export const ASSET_TYPES: AssetTypeDef[] = [
 	},
 	{
 		id: 'service',
-		label: 'Services',
-		keywords: ['services', 'service', 'support services', 'support']
+		label: 'Services (Open Sessions activity listings)',
+		keywords: ['services', 'service', 'support services', 'activity sessions', 'open sessions', 'exercise classes']
 	},
 	{
-		id: 'care_service',
-		label: 'Registered care services',
-		keywords: [
-			'care homes',
-			'care home',
-			'home care',
-			'care services',
-			'registered care',
-			'nursing homes',
-			'nursing home',
-			'domiciliary care',
-			'cqc'
-		]
+		id: 'school',
+		label: 'Schools',
+		keywords: ['schools', 'school', 'academies', 'academy', 'primary schools', 'secondary schools']
 	},
-	{ id: 'school', label: 'Schools', keywords: ['schools', 'school', 'academies', 'academy'] },
 	{
-		id: 'gp',
+		id: 'gp_practice',
 		label: 'GP practices',
-		keywords: ['gp', 'gps', 'gp practices', 'gp surgeries', 'doctors', 'surgeries', 'health centres', 'health centre']
+		keywords: ['gp', 'gps', 'gp practice', 'gp practices', 'gp surgeries', 'doctors', 'surgeries', 'health centres', 'health centre']
+	},
+	{ id: 'pharmacy', label: 'Pharmacies', keywords: ['pharmacy', 'pharmacies', 'chemist', 'chemists'] },
+	{
+		id: 'dentist',
+		label: 'Dentists',
+		keywords: ['dentist', 'dentists', 'dental practice', 'dental practices', 'dental surgeries']
+	},
+	{
+		id: 'hospital_clinic',
+		label: 'Hospitals and clinics',
+		keywords: ['hospital', 'hospitals', 'clinic', 'clinics']
+	},
+	{
+		id: 'care_home',
+		label: 'Care homes',
+		keywords: ['care homes', 'care home', 'nursing homes', 'nursing home', 'residential care', 'residential homes']
 	},
 	{ id: 'library', label: 'Libraries', keywords: ['library', 'libraries'] },
 	{
@@ -243,7 +382,9 @@ export const ASSET_TYPES: AssetTypeDef[] = [
 			'community center',
 			'community centers',
 			'community hall',
-			'community halls'
+			'community halls',
+			'village hall',
+			'village halls'
 		]
 	},
 	{
@@ -265,10 +406,11 @@ export const ASSET_TYPES: AssetTypeDef[] = [
 		]
 	},
 	{
-		id: 'sports',
+		id: 'sports_facility',
 		label: 'Sports facilities',
 		keywords: [
 			'sports facilities',
+			'sports facility',
 			'sports',
 			'sport',
 			'leisure centres',
@@ -280,8 +422,23 @@ export const ASSET_TYPES: AssetTypeDef[] = [
 		]
 	},
 	{
-		id: 'transport',
-		label: 'Transport stops',
+		id: 'park_open_space',
+		label: 'Parks and open spaces',
+		keywords: ['parks', 'park', 'open space', 'open spaces', 'green space', 'green spaces', 'playgrounds', 'playground']
+	},
+	{
+		id: 'food_bank_social_support',
+		label: 'Food banks and social support',
+		keywords: ['food banks', 'food bank', 'foodbanks', 'foodbank', 'food pantry', 'food pantries', 'social support']
+	},
+	{
+		id: 'youth_centre',
+		label: 'Youth provision',
+		keywords: ['youth centres', 'youth centre', 'youth clubs', 'youth club', 'youth provision', 'youth services']
+	},
+	{
+		id: 'transport_stop',
+		label: 'Public transport stops',
 		keywords: ['transport stops', 'bus stops', 'bus stop', 'stations', 'station', 'tube', 'public transport']
 	}
 ];

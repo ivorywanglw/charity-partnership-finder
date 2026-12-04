@@ -1,29 +1,48 @@
 <script lang="ts">
-	/** The selected area: its indicator value with numerator and denominator, and listed services. */
-	import IllustrativeBadge from '#lib/place/ui/IllustrativeBadge.svelte';
+	/**
+	 * The selected area: its indicator value with numerator and denominator, the borough and London
+	 * context, and the borough's provision counts.
+	 */
 	import type { SelectedArea } from '#lib/place/types.js';
-	import type { AreaValue, Indicator, ProvisionRow } from './data.js';
-	import { BASIS_LABEL, LEVEL_SINGULAR, describeValue, formatCount, formatFraction, formatValue } from './format.js';
+	import type { AreaValue, Measure, ProvisionRow } from './data.js';
+	import {
+		LEVEL_SINGULAR,
+		describeValue,
+		formatCount,
+		formatFraction,
+		formatValue,
+		hasFraction,
+		noDataReason
+	} from './format.js';
 
 	let {
 		area,
-		indicator,
+		label,
+		measure,
 		row,
 		noRowReason,
 		boroughRow,
+		boroughLabel,
+		boroughMeasure,
 		london,
 		provisionRow,
 		activityLabel,
 		onClear
 	}: {
 		area: SelectedArea;
-		indicator: Indicator;
+		/** Indicator label at the area's level. */
+		label: string;
+		measure: Measure;
 		/** This area's value at its own level, or null when it has none here. */
 		row: AreaValue | null;
 		/** Shown when `row` is null. */
 		noRowReason: string;
-		/** The parent borough, for an LSOA. */
+		/** The parent borough, for a ward, MSOA or LSOA. */
 		boroughRow: AreaValue | null;
+		/** Label and measure of the borough summary (an official summary can be a different measure). */
+		boroughLabel: string | null;
+		boroughMeasure: Measure | null;
+		/** London pooled from borough numerators and denominators; null when the measure is not a rate. */
 		london: { numerator: number; denominator: number; value: number | null } | null;
 		provisionRow: ProvisionRow | null;
 		activityLabel: string;
@@ -35,21 +54,22 @@
 
 <article class="area-card" aria-labelledby="{uid}-title">
 	<header>
-		<div>
-			<p class="kicker">Selected · {LEVEL_SINGULAR[area.level]}</p>
-			<h4 id="{uid}-title">{area.name}</h4>
-		</div>
-		<IllustrativeBadge compact />
+		<p class="kicker">Selected · {LEVEL_SINGULAR[area.level]}</p>
+		<h4 id="{uid}-title">{area.name}</h4>
 	</header>
 
 	<div class="figure">
-		<span class="label">{indicator.label}</span>
+		<span class="label">{label}</span>
 		{#if row && row.value !== null}
-			<span class="value">{formatValue(row.value, indicator.unit)}</span>
-			<span class="fraction">{formatFraction(row.numerator, row.denominator, indicator.denominator_label)}</span>
+			<span class="value">{formatValue(row.value, measure.unit)}</span>
+			{#if hasFraction(row, measure)}
+				<span class="fraction">
+					{formatFraction(row.numerator, row.denominator, measure.denominator_noun)}
+				</span>
+			{/if}
 		{:else if row}
 			<span class="value nodata">No data</span>
-			<span class="fraction">Missing or suppressed for this area.</span>
+			<span class="fraction">{noDataReason(row.status, row.note)}</span>
 		{:else}
 			<span class="value nodata">No data</span>
 			<span class="fraction">{noRowReason}</span>
@@ -57,35 +77,53 @@
 	</div>
 
 	<dl>
-		{#if area.level === 'lsoa' && boroughRow}
+		{#if area.level !== 'borough' && boroughRow && boroughMeasure}
 			<div>
-				<dt>{boroughRow.name} (borough)</dt>
-				<dd>{describeValue(boroughRow, indicator)}</dd>
+				<dt>
+					{boroughRow.name} (borough){boroughLabel && boroughLabel !== label
+						? `: ${boroughLabel}`
+						: ''}
+				</dt>
+				<dd>{describeValue(boroughRow, boroughMeasure)}</dd>
 			</div>
 		{/if}
 		{#if london}
 			<div>
-				<dt>London</dt>
-				<dd>{describeValue(london, indicator)}</dd>
+				<dt>London (boroughs with data)</dt>
+				<dd>{describeValue(london, boroughMeasure ?? measure)}</dd>
 			</div>
 		{/if}
 		<div>
-			<dt>Listed services: {activityLabel}</dt>
+			<dt>Local charities: {activityLabel}</dt>
 			<dd>
-				{#if provisionRow}
-					<span class:nodata={provisionRow.count === null}>{formatCount(provisionRow.count)}</span>
-					{#if area.level === 'lsoa'}in {provisionRow.name}, counted for the whole borough{/if}
-					<span class="basis">Basis: {BASIS_LABEL[provisionRow.basis]}</span>
+				{#if provisionRow && provisionRow.count !== null}
+					{formatCount(provisionRow.count)}
+					{#if provisionRow.total !== null}<span class="of">
+							of {formatCount(provisionRow.total)} local charities
+						</span>{/if}
+					{#if area.level !== 'borough'}<span class="basis">
+							in {provisionRow.name}, counted for the whole borough
+						</span>{/if}
 				{:else}
 					<span class="nodata">No data</span>
 				{/if}
 			</dd>
 		</div>
+		{#if provisionRow && provisionRow.sessions !== null}
+			<div>
+				<dt>Open Sessions physical activity sessions</dt>
+				<dd>
+					{formatCount(provisionRow.sessions)}
+					{#if area.level !== 'borough'}<span class="basis">in {provisionRow.name}</span>{/if}
+				</dd>
+			</div>
+		{/if}
 	</dl>
 
 	<p class="prompt">
-		A high value beside few listed services makes an area worth investigating further. Check with local partners
-		and other sources before drawing conclusions.
+		A high value beside few local charities makes an area worth investigating further. Check with
+		local partners and other sources before drawing conclusions: absence from these lists is not
+		absence from the community.
 	</p>
 	<button type="button" class="ghost clear" onclick={onClear}>Clear selection</button>
 </article>
@@ -100,10 +138,7 @@
 		background: linear-gradient(165deg, #ffffff 0%, #ecfeff 100%);
 	}
 	header {
-		display: flex;
-		justify-content: space-between;
-		gap: 0.5rem;
-		align-items: flex-start;
+		display: grid;
 	}
 	.kicker {
 		margin: 0;
@@ -161,6 +196,9 @@
 		margin: 0;
 		font-size: 0.8rem;
 		font-variant-numeric: tabular-nums;
+	}
+	.of {
+		color: var(--ink-soft);
 	}
 	.basis {
 		display: block;

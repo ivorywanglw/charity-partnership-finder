@@ -8,13 +8,21 @@
 		type Breaks,
 		type Tercile
 	} from './bivariate.js';
-	import { formatPer10k, formatPercent } from './format.js';
+	import type { NeedIndicator } from './data.js';
+	import { formatNeedValue, formatPer10k } from './format.js';
 
 	let {
 		needBreaks,
 		provisionBreaks,
-		needLabel
-	}: { needBreaks: Breaks | null; provisionBreaks: Breaks | null; needLabel: string } = $props();
+		indicator,
+		provisionLabel
+	}: {
+		needBreaks: Breaks | null;
+		provisionBreaks: Breaks | null;
+		indicator: NeedIndicator;
+		/** What is counted, e.g. "Local charities tagged Health". */
+		provisionLabel: string;
+	} = $props();
 
 	const HIGH_TO_LOW: Tercile[] = [2, 1, 0];
 	const LOW_TO_HIGH: Tercile[] = [0, 1, 2];
@@ -62,12 +70,15 @@
 	<figcaption class="breaks">
 			Classes are thirds (tertiles) across London boroughs with data.
 			{#if needBreaks}
-				{needLabel}: lower up to {formatPercent(needBreaks[0])}, middle up to {formatPercent(needBreaks[1])},
-				higher above.
+				{indicator.label}: lower up to {formatNeedValue(needBreaks[0], indicator)}, middle up to
+				{formatNeedValue(needBreaks[1], indicator)}, higher above.
 			{/if}
 			{#if provisionBreaks}
-				Provision per 10,000 residents: lower up to {formatPer10k(provisionBreaks[0])}, middle up to
+				{provisionLabel} per 10,000 residents: lower up to {formatPer10k(provisionBreaks[0])}, middle up to
 				{formatPer10k(provisionBreaks[1])}, higher above.
+			{/if}
+			{#if indicator.higherIsWorse === null}
+				{indicator.label} is context, not a measure of need in itself: "higher need" here means a higher value.
 			{/if}
 	</figcaption>
 </figure>

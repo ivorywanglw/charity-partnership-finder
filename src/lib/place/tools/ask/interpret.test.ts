@@ -12,12 +12,12 @@ describe('interpret', () => {
 			fetch: reply({
 				source: 'model',
 				model: 'test-model',
-				filters: { mode: 'needs', indicator: 'age_65_plus', assetTypes: [], radiusKm: null, borough: null, near: 'E1' }
+				filters: { mode: 'needs', indicator: 'census21_age_65_plus', assetTypes: [], radiusKm: null, borough: null, near: 'E1' }
 			})
 		});
 		expect(r.source).toBe('model');
 		expect(r.model).toBe('test-model');
-		expect(r.filters.indicator).toBe('age_65_plus');
+		expect(r.filters.indicator).toBe('census21_age_65_plus');
 	});
 
 	it('falls back to keywords when model filters fail validation', async () => {
