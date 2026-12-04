@@ -1,36 +1,54 @@
 /** Builds the Needs vs provision map layer from classed values. Pure functions. */
 import { LONDON_BOROUGHS } from '#lib/place/boroughs.js';
 import type { LayerManifestEntry } from '#lib/place/manifest.js';
-import type { LegendItem, PolygonLayer, Provenance } from '#lib/place/types.js';
+import type { AreaLevel, LegendItem, PolygonLayer, Provenance } from '#lib/place/types.js';
 import boroughManifest from '#lib/place/published/layers/london-boroughs-2021.json';
 import lsoaManifest from '#lib/place/published/layers/london-lsoa-2021.json';
-import { NO_DATA_COLOR, type Classification } from './classing.js';
-import type { Indicator, IndicatorValues, ValueLevel } from './data.js';
-import { describeValue, formatRange, NO_DATA } from './format.js';
+import msoaManifest from '#lib/place/published/layers/london-msoa-2021.json';
+import wardManifest from '#lib/place/published/layers/london-wards-2026.json';
+import { NO_DATA_COLOR, SEQUENTIAL_PALETTE, type Classification } from './classing.js';
+import type { Indicator, IndicatorUnit, IndicatorValues } from './data.js';
+import { LEVEL_PLURAL, NO_DATA, describeValue, formatRange, noDataShort } from './format.js';
 
 /** Owner id for `place.setLayers`. */
 export const NEEDS_OWNER = 'needs';
 export const CHOROPLETH_LAYER_ID = 'needs:choropleth';
 
-const BOUNDARIES: Record<ValueLevel, LayerManifestEntry> = {
+const BOUNDARIES: Record<AreaLevel, LayerManifestEntry> = {
 	borough: boroughManifest as LayerManifestEntry,
+	ward: wardManifest as LayerManifestEntry,
+	msoa: msoaManifest as LayerManifestEntry,
 	lsoa: lsoaManifest as LayerManifestEntry
 };
 
-export function boundaryFor(level: ValueLevel): LayerManifestEntry {
+const OUTLINE_WEIGHT: Record<AreaLevel, number> = { borough: 1.2, ward: 0.6, msoa: 0.5, lsoa: 0.3 };
+
+export function boundaryFor(level: AreaLevel): LayerManifestEntry {
 	return BOUNDARIES[level];
 }
 
-export function legendFor(classes: Classification, indicator: Pick<Indicator, 'unit'>): LegendItem[] {
+/**
+ * Light-to-dark palette, reversed when a lower value is worse (IMD ranks and deciles, where 1 is
+ * most deprived), so darker always points at more of the issue.
+ */
+export function indicatorPalette(indicator: Pick<Indicator, 'higher_is_worse'>): readonly string[] {
+	return indicator.higher_is_worse === false
+		? [...SEQUENTIAL_PALETTE].reverse()
+		: SEQUENTIAL_PALETTE;
+}
+
+export function legendFor(classes: Classification, unit: IndicatorUnit): LegendItem[] {
 	return [
-		...classes.bins.map(
-			(bin): LegendItem => ({ label: formatRange(bin.min, bin.max, indicator.unit), swatch: 'fill', color: bin.color })
-		),
+		...classes.bins.map((bin): LegendItem => ({
+			label: formatRange(bin.min, bin.max, unit),
+			swatch: 'fill',
+			color: bin.color
+		})),
 		{ label: NO_DATA, swatch: 'fill', color: NO_DATA_COLOR }
 	];
 }
 
-/** Choropleth of one indicator at borough or LSOA level, selectable, marked illustrative. */
+/** Choropleth of one indicator at the level of `values` (native or borough summary), selectable. */
 export function buildChoroplethLayer(
 	indicator: Indicator,
 	values: IndicatorValues,
@@ -39,14 +57,15 @@ export function buildChoroplethLayer(
 	const boundary = boundaryFor(values.level);
 	const tooltipByCode: Record<string, string> = {};
 	for (const row of values.rows) {
-		tooltipByCode[row.code] =
-			`${indicator.label}: ${describeValue(row, indicator)}${values.illustrative ? ' · Illustrative' : ''}`;
+		const text = describeValue(row, values.measure);
+		const reason = row.value === null ? noDataShort(row.status) : '';
+		tooltipByCode[row.code] = `${values.label}: ${text}${reason ? ` (${reason})` : ''}`;
 	}
 	const provenance: Provenance[] = [...values.provenance, boundary.provenance];
 	return {
 		id: CHOROPLETH_LAYER_ID,
 		kind: 'polygon',
-		title: `${indicator.label} by ${values.level === 'lsoa' ? 'LSOA' : 'borough'}`,
+		title: `${indicator.label} by ${values.level === 'borough' ? 'borough' : LEVEL_PLURAL[values.level].replace(/s$/, '')}`,
 		url: boundary.url,
 		featureIdProperty: boundary.feature_id_property,
 		labelProperty: boundary.label_property,
@@ -54,15 +73,14 @@ export function buildChoroplethLayer(
 		order: 20,
 		style: {
 			color: '#ffffff',
-			weight: values.level === 'lsoa' ? 0.3 : 1.2,
+			weight: OUTLINE_WEIGHT[values.level],
 			fill_color: NO_DATA_COLOR,
 			fill_opacity: 0.74
 		},
 		fillByCode: classes.colorByCode,
 		tooltipByCode,
 		selectable: true,
-		illustrative: values.illustrative,
-		legend: legendFor(classes, indicator),
+		legend: legendFor(classes, values.measure.unit),
 		provenance
 	};
 }

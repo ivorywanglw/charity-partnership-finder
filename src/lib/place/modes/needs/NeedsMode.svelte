@@ -1,50 +1,71 @@
 <script lang="ts">
 	/**
-	 * Place mode "Needs vs provision": a choropleth of one indicator (borough, or LSOA for
-	 * neighbourhood detail) beside listed services for an activity. Illustrative data for now.
-	 * URL params: p.indicator, p.detail=lsoa, p.activity.
+	 * Place mode "Needs vs provision": a choropleth of one real indicator at its native resolution
+	 * (LSOA, MSOA, ward or borough) or its borough summary, beside local charities for a UK-CAT
+	 * category per borough (plus Open Sessions sessions where relevant).
+	 * URL params: p.indicator, p.detail=<native level> (finer areas), p.activity (UK-CAT code).
 	 */
 	import { untrack } from 'svelte';
 	import { LONDON_BOROUGHS } from '#lib/place/boroughs.js';
 	import { place } from '#lib/place/state.svelte.js';
 	import type { SelectedArea } from '#lib/place/types.js';
-	import IllustrativeBadge from '#lib/place/ui/IllustrativeBadge.svelte';
 	import ProvenanceNote from '#lib/place/ui/ProvenanceNote.svelte';
 	import AreaCard from './AreaCard.svelte';
 	import BoroughTable from './BoroughTable.svelte';
 	import ClassLegend from './ClassLegend.svelte';
+	import DetailTable from './DetailTable.svelte';
 	import IndicatorPicker from './IndicatorPicker.svelte';
-	import LsoaTable from './LsoaTable.svelte';
 	import ProvisionBars from './ProvisionBars.svelte';
 	import { buildClasses } from './classing.js';
 	import {
 		DEFAULT_INDICATOR_ID,
 		PROVISION_METHOD,
+		getAreaParent,
 		getIndicatorValues,
 		getProvisionCounts,
 		listIndicators,
 		listProvisionActivities,
+		listThemes,
+		suggestionReason,
 		type Indicator,
+		type IndicatorTheme,
 		type IndicatorValues,
 		type ProvisionActivity,
 		type ProvisionCounts
 	} from './data.js';
-	import { EVIDENCE_LABEL, LEVEL_PLURAL, aggregateRate, measureLabel } from './format.js';
-	import { NEEDS_OWNER, buildChoroplethLayer, nearestBoroughCode } from './layers.js';
+	import {
+		EVIDENCE_LABEL,
+		LEVEL_COUNT,
+		LEVEL_DETAIL,
+		LEVEL_HINT,
+		LEVEL_PLURAL,
+		aggregateRate,
+		measureLabel
+	} from './format.js';
+	import {
+		NEEDS_OWNER,
+		buildChoroplethLayer,
+		indicatorPalette,
+		nearestBoroughCode
+	} from './layers.js';
 
 	const uid = $props.id();
 	const boroughs = [...LONDON_BOROUGHS].sort((a, b) => a.name.localeCompare(b.name, 'en-GB'));
 
 	let indicators = $state.raw<Indicator[]>([]);
+	let themes = $state.raw<IndicatorTheme[]>([]);
 	let activities = $state.raw<ProvisionActivity[]>([]);
 	let boroughValues = $state.raw<IndicatorValues | null>(null);
-	let lsoaValues = $state.raw<IndicatorValues | null>(null);
-	let lsoaStatus = $state<'idle' | 'loading' | 'ready' | 'error'>('idle');
-	let lsoaAttempt = $state(0);
+	let detailValues = $state.raw<IndicatorValues | null>(null);
+	let detailStatus = $state<'idle' | 'loading' | 'ready' | 'error'>('idle');
+	let detailAttempt = $state(0);
 	let provision = $state.raw<ProvisionCounts | null>(null);
+	let provisionError = $state<string | null>(null);
 	let loadError = $state<string | null>(null);
 	let showTable = $state(false);
 	let tableBorough = $state<string | null>(null);
+	/** Parent borough of the selected ward, MSOA or LSOA, looked up when the loaded rows lack it. */
+	let lookedUpParent = $state.raw<{ code: string; parent: string | null } | null>(null);
 
 	const indicator = $derived(
 		indicators.find((i) => i.id === place.params.indicator) ??
@@ -52,15 +73,30 @@
 			indicators[0] ??
 			null
 	);
-	const lsoaAvailable = $derived(indicator?.native_resolution === 'lsoa');
-	const wantsDetail = $derived(place.params.detail === 'lsoa' && lsoaAvailable);
-	const boroughData = $derived(boroughValues?.indicator.id === indicator?.id ? boroughValues : null);
-	const lsoaData = $derived(lsoaValues?.indicator.id === indicator?.id ? lsoaValues : null);
-	/** What the map shows: LSOAs once loaded, otherwise boroughs. */
-	const shown = $derived(wantsDetail && lsoaData ? lsoaData : boroughData);
-	const classes = $derived(shown ? buildClasses(shown.rows) : null);
-	const layer = $derived(indicator && shown && classes ? buildChoroplethLayer(indicator, shown, classes) : null);
-	const london = $derived(boroughData ? aggregateRate(boroughData.rows) : null);
+	const native = $derived(indicator?.native_resolution ?? 'borough');
+	const hasBorough = $derived(indicator?.levels.includes('borough') ?? false);
+	const detailAvailable = $derived(!!indicator && native !== 'borough');
+	/** Finer areas: on request, or always when the indicator has no borough figures. */
+	const wantsDetail = $derived(detailAvailable && (!hasBorough || !!place.params.detail));
+	const boroughData = $derived(
+		hasBorough && boroughValues?.indicator.id === indicator?.id ? boroughValues : null
+	);
+	const detailData = $derived(
+		detailValues?.indicator.id === indicator?.id && detailValues?.level === native
+			? detailValues
+			: null
+	);
+	/** What the map shows: finer areas once loaded, otherwise boroughs. */
+	const shown = $derived(wantsDetail && detailData ? detailData : boroughData);
+	const classes = $derived(
+		shown && indicator ? buildClasses(shown.rows, 5, indicatorPalette(indicator)) : null
+	);
+	const layer = $derived(
+		indicator && shown && classes ? buildChoroplethLayer(indicator, shown, classes) : null
+	);
+	const london = $derived(
+		boroughData && indicator ? aggregateRate(boroughData.rows, indicator.multiplier) : null
+	);
 
 	const activity = $derived(
 		activities.find((a) => a.id === place.params.activity) ??
@@ -68,37 +104,50 @@
 			activities[0] ??
 			null
 	);
+	const suggested = $derived(
+		activities.find((a) => a.id === indicator?.suggested_activity) ?? null
+	);
 	const provisionData = $derived(provision?.activity.id === activity?.id ? provision : null);
 
 	const selected = $derived(place.selectedArea);
-	const lsoaByCode = $derived(lsoaData ? new Map(lsoaData.rows.map((r) => [r.code, r])) : null);
+	const detailByCode = $derived(
+		detailData ? new Map(detailData.rows.map((r) => [r.code, r])) : null
+	);
 	const selectedRow = $derived.by(() => {
 		if (!selected) return null;
-		if (selected.level === 'lsoa') return lsoaByCode?.get(selected.code) ?? null;
-		if (selected.level === 'borough') return boroughData?.rows.find((r) => r.code === selected.code) ?? null;
+		if (selected.level === 'borough')
+			return boroughData?.rows.find((r) => r.code === selected.code) ?? null;
+		if (selected.level === native) return detailByCode?.get(selected.code) ?? null;
 		return null;
 	});
-	/** LSOA → borough, from any loaded LSOA set (the mapping is the same for every indicator). */
-	const lsoaParent = $derived(lsoaValues ? new Map(lsoaValues.rows.map((r) => [r.code, r.parent_code])) : null);
-	const selectedBoroughCode = $derived(
-		selected?.level === 'borough'
-			? selected.code
-			: selected?.level === 'lsoa'
-				? (lsoaParent?.get(selected.code) ?? null)
-				: null
-	);
-	const noRowReason = $derived(
-		selected?.level === 'lsoa' && indicator && !lsoaAvailable
-			? `This indicator is published for ${LEVEL_PLURAL[indicator.native_resolution]}, not LSOAs.`
-			: selected?.level === 'lsoa'
-				? 'Turn on Neighbourhood detail to see values for this LSOA.'
-				: 'This indicator has no values for this area.'
-	);
+	/** The values the selected area's own figure comes from. */
+	const selectedValues = $derived(selected?.level === 'borough' ? boroughData : detailData);
+	const selectedBoroughCode = $derived.by(() => {
+		if (!selected) return null;
+		if (selected.level === 'borough') return selected.code;
+		if (selectedRow?.parent_code) return selectedRow.parent_code;
+		return lookedUpParent?.code === selected.code ? lookedUpParent.parent : null;
+	});
+	const noRowReason = $derived.by(() => {
+		if (!selected || !indicator) return '';
+		if (selected.level === 'borough' && !hasBorough)
+			return `This indicator has no borough figures. It is published for ${LEVEL_PLURAL[native]} only.`;
+		if (selected.level !== 'borough' && selected.level !== native)
+			return `This indicator is published for ${LEVEL_PLURAL[native]}${hasBorough && native !== 'borough' ? ' and boroughs' : ''}, not ${LEVEL_PLURAL[selected.level]}.`;
+		if (selected.level === native && !wantsDetail)
+			return `Turn on ${LEVEL_DETAIL[native]} to see the value for this area.`;
+		if (selected.level === native && !detailData) return 'Loading…';
+		return 'This indicator has no value for this area.';
+	});
 	const selectedBoroughRow = $derived(
-		selectedBoroughCode ? (boroughData?.rows.find((r) => r.code === selectedBoroughCode) ?? null) : null
+		selectedBoroughCode
+			? (boroughData?.rows.find((r) => r.code === selectedBoroughCode) ?? null)
+			: null
 	);
 	const selectedProvision = $derived(
-		selectedBoroughCode ? (provisionData?.rows.find((r) => r.code === selectedBoroughCode) ?? null) : null
+		selectedBoroughCode
+			? (provisionData?.rows.find((r) => r.code === selectedBoroughCode) ?? null)
+			: null
 	);
 
 	const origin = $derived(place.context.origin);
@@ -109,13 +158,14 @@
 			boroughs[0].code
 	);
 
-	// Registry lists (async, like the future API).
+	// Indicator registry, themes and UK-CAT categories.
 	$effect(() => {
 		let live = true;
-		Promise.all([listIndicators(), listProvisionActivities()])
-			.then(([i, a]) => {
+		Promise.all([listIndicators(), listThemes(), listProvisionActivities()])
+			.then(([i, t, a]) => {
 				if (!live) return;
 				indicators = i;
+				themes = t;
 				activities = a;
 			})
 			.catch(() => {
@@ -126,52 +176,77 @@
 		};
 	});
 
-	// Borough values for the chosen indicator.
+	// Borough figures for the chosen indicator, when it has them.
 	$effect(() => {
 		const id = indicator?.id;
-		if (!id) return;
+		if (!id || !hasBorough) return;
 		let live = true;
+		loadError = null;
 		getIndicatorValues(id, 'borough')
 			.then((v) => {
 				if (live) boroughValues = v;
 			})
 			.catch(() => {
-				if (live) loadError = 'Could not load values for this indicator.';
+				if (live) loadError = 'Could not load borough figures for this indicator.';
 			});
 		return () => {
 			live = false;
 		};
 	});
 
-	// LSOA values, only when neighbourhood detail is on.
+	// Values at the native level (ward, MSOA or LSOA), only when finer areas are shown.
 	$effect(() => {
 		const id = indicator?.id;
-		void lsoaAttempt;
+		const level = native;
+		void detailAttempt;
 		if (!id || !wantsDetail) return;
 		let live = true;
-		lsoaStatus = 'loading';
-		getIndicatorValues(id, 'lsoa')
+		detailStatus = 'loading';
+		getIndicatorValues(id, level)
 			.then((v) => {
 				if (!live) return;
-				lsoaValues = v;
-				lsoaStatus = 'ready';
+				detailValues = v;
+				detailStatus = 'ready';
 			})
 			.catch(() => {
-				if (live) lsoaStatus = 'error';
+				if (live) detailStatus = 'error';
 			});
 		return () => {
 			live = false;
 		};
 	});
 
-	// Provision counts for the chosen activity.
+	// Provision counts for the chosen category.
 	$effect(() => {
 		const id = activity?.id;
 		if (!id) return;
 		let live = true;
-		getProvisionCounts(id).then((p) => {
-			if (live) provision = p;
-		});
+		provisionError = null;
+		getProvisionCounts(id)
+			.then((p) => {
+				if (live) provision = p;
+			})
+			.catch(() => {
+				if (live) provisionError = 'Could not load provision counts.';
+			});
+		return () => {
+			live = false;
+		};
+	});
+
+	// Parent borough of a selected ward, MSOA or LSOA whose row is not loaded.
+	$effect(() => {
+		const area = selected;
+		if (!area || area.level === 'borough' || selectedRow?.parent_code) return;
+		if (untrack(() => lookedUpParent?.code === area.code)) return;
+		let live = true;
+		getAreaParent(area.code, area.level)
+			.then((parent) => {
+				if (live) lookedUpParent = { code: area.code, parent };
+			})
+			.catch(() => {
+				if (live) lookedUpParent = { code: area.code, parent: null };
+			});
 		return () => {
 			live = false;
 		};
@@ -191,7 +266,7 @@
 		place.setParam('indicator', id);
 	}
 	function setDetail(on: boolean) {
-		place.setParam('detail', on ? 'lsoa' : null);
+		place.setParam('detail', on ? native : null);
 	}
 	function chooseActivity(id: string) {
 		place.setParam('activity', id);
@@ -203,74 +278,131 @@
 
 <section class="needs" aria-labelledby="{uid}-title">
 	<header class="head">
-		<div>
-			<p class="kicker">Needs vs provision</p>
-			<h3 id="{uid}-title">{indicator?.label ?? 'Choose an indicator'}</h3>
-		</div>
-		<IllustrativeBadge />
+		<p class="kicker">Needs vs provision</p>
+		<h3 id="{uid}-title">{indicator?.label ?? 'Choose an indicator'}</h3>
 	</header>
 	<p class="intro">
-		Shade London by one indicator, then set it beside the services listed for an activity. Where a high value meets
-		few listed services, the area is worth investigating further. These are prompts for questions, not conclusions.
+		Shade London by one indicator, then set it beside the charities that declare they work in each
+		borough. Where a high value meets few local charities, the area is worth investigating further.
+		These are prompts for questions, not conclusions.
 	</p>
 
 	{#if loadError}<p class="error" role="alert">{loadError}</p>{/if}
 
-	<IndicatorPicker {indicators} selectedId={indicator?.id ?? null} onSelect={chooseIndicator} />
+	<IndicatorPicker
+		{indicators}
+		{themes}
+		selectedId={indicator?.id ?? null}
+		onSelect={chooseIndicator}
+	/>
 
 	{#if indicator}
 		<dl class="meta">
-			<div><dt>Measure</dt><dd>{measureLabel(indicator)}</dd></div>
-			<div><dt>Published for</dt><dd>{LEVEL_PLURAL[indicator.native_resolution]}</dd></div>
-			<div><dt>Evidence</dt><dd>{EVIDENCE_LABEL[indicator.evidence_type]}</dd></div>
-			<div class="wide"><dt>Planned source</dt><dd>{indicator.source_name} ({indicator.period})</dd></div>
+			<div>
+				<dt>Measure</dt>
+				<dd>{measureLabel(indicator)}</dd>
+			</div>
+			<div>
+				<dt>Published for</dt>
+				<dd>
+					{LEVEL_PLURAL[native]}{hasBorough && native !== 'borough'
+						? indicator.borough_basis === 'derived'
+							? ', borough summary recomputed'
+							: ', borough summary published'
+						: ''}
+				</dd>
+			</div>
+			<div>
+				<dt>Evidence</dt>
+				<dd title={indicator.evidence_detail ?? undefined}>
+					{EVIDENCE_LABEL[indicator.evidence_type]}
+				</dd>
+			</div>
+			{#if indicator.numerator_label && indicator.denominator_label}
+				<div class="wide">
+					<dt>Counts</dt>
+					<dd>{indicator.numerator_label}, out of {indicator.denominator_label}</dd>
+				</div>
+			{/if}
+			<div class="wide">
+				<dt>Source</dt>
+				<dd>{indicator.source_name} ({indicator.period})</dd>
+			</div>
 		</dl>
+		{#if indicator.evidence_type === 'composite_index'}
+			<p class="note">
+				Composite index: it combines several measures into one score, so use it for context rather
+				than as a direct measure of one need. The source link below has its methodology.
+			</p>
+		{/if}
+		{#if indicator.description}
+			<details class="caveats">
+				<summary>Notes on this indicator</summary>
+				<p>{indicator.description}</p>
+			</details>
+		{/if}
 
 		<fieldset class="level">
 			<legend>Area level</legend>
 			<div class="segmented">
-				<label class:on={!wantsDetail}>
+				<label class:on={!wantsDetail} class:off={!hasBorough}>
 					<input
 						type="radio"
 						name="{uid}-level"
 						checked={!wantsDetail}
+						disabled={!hasBorough}
+						aria-describedby="{uid}-level-hint"
 						onchange={() => setDetail(false)}
 					/>
 					Boroughs
 				</label>
-				<label class:on={wantsDetail} class:off={!lsoaAvailable}>
+				<label class:on={wantsDetail} class:off={!detailAvailable}>
 					<input
 						type="radio"
 						name="{uid}-level"
 						checked={wantsDetail}
-						disabled={!lsoaAvailable}
+						disabled={!detailAvailable}
 						aria-describedby="{uid}-level-hint"
 						onchange={() => setDetail(true)}
 					/>
-					Neighbourhood detail
+					{detailAvailable ? LEVEL_DETAIL[native] : 'Finer areas'}
 				</label>
 			</div>
 		</fieldset>
 		<p id="{uid}-level-hint" class="hint" role="status">
-			{#if !lsoaAvailable}
-				Neighbourhood detail (LSOA) needs an indicator published for LSOAs. This one is published for
-				{LEVEL_PLURAL[indicator.native_resolution]}, so the map shows boroughs.
-			{:else if wantsDetail && lsoaStatus === 'loading' && !lsoaData}
-				Loading neighbourhood areas (about 5,000 LSOAs)…
-			{:else if wantsDetail && lsoaStatus === 'error'}
-				Could not load neighbourhood areas. The map shows boroughs.
+			{#if !detailAvailable}
+				Published for boroughs only, so the map shows boroughs.
+			{:else if wantsDetail && detailStatus === 'loading' && !detailData}
+				Loading {LEVEL_COUNT[native]}…
+			{:else if wantsDetail && detailStatus === 'error'}
+				Could not load {LEVEL_PLURAL[native]}.{hasBorough ? ' The map shows boroughs.' : ''}
+			{:else if !hasBorough}
+				No borough figures are published for this indicator. {LEVEL_HINT[native]}
 			{:else if wantsDetail}
-				Showing LSOAs, neighbourhoods of about 1,500 people.
+				{LEVEL_HINT[native]}
 			{:else}
-				Showing boroughs. Neighbourhood detail shows LSOAs.
+				Showing boroughs. {LEVEL_DETAIL[native]} shows the figures at the level the source publishes.
 			{/if}
 		</p>
-		{#if wantsDetail && lsoaStatus === 'error'}
-			<button type="button" class="secondary small" onclick={() => lsoaAttempt++}>Try again</button>
+		{#if wantsDetail && detailStatus === 'error'}
+			<button type="button" class="secondary small" onclick={() => detailAttempt++}>
+				Try again
+			</button>
 		{/if}
 
 		{#if classes && shown}
-			<ClassLegend {classes} unit={indicator.unit} measure={measureLabel(indicator)} level={shown.level} />
+			<ClassLegend
+				{classes}
+				unit={shown.measure.unit}
+				measure={shown.level === 'borough' && shown.label !== indicator.label
+					? `${shown.label}: ${measureLabel(shown.measure)}`
+					: measureLabel(shown.measure)}
+				level={shown.level}
+				lowerIsWorse={indicator.higher_is_worse === false}
+			/>
+			{#if shown.level === 'borough' && shown.method}
+				<p class="hint">Borough figures: {shown.method}</p>
+			{/if}
 		{/if}
 
 		<div class="view-toggle">
@@ -286,22 +418,20 @@
 			<span class="hint">Same values as the map</span>
 		</div>
 		<div id="{uid}-table" hidden={!showTable}>
-			{#if showTable}
-				{#if shown?.level === 'lsoa'}
-					<LsoaTable
-						{indicator}
-						rows={shown.rows}
+			{#if showTable && shown}
+				{#if shown.level !== 'borough'}
+					<DetailTable
+						values={shown}
 						{boroughs}
 						boroughCode={tableBoroughCode}
 						selectedCode={selected?.code ?? null}
 						onBoroughChange={(code) => (tableBorough = code)}
 						onSelect={selectArea}
 					/>
-				{:else if boroughData}
+				{:else}
 					<BoroughTable
-						{indicator}
-						rows={boroughData.rows}
-						provisionRows={provisionData?.rows ?? null}
+						values={shown}
+						provision={provisionData}
 						activityLabel={activity?.label ?? 'the chosen activity'}
 						selectedCode={selected?.code ?? null}
 						onSelect={selectArea}
@@ -313,10 +443,13 @@
 		{#if selected}
 			<AreaCard
 				area={selected}
-				{indicator}
+				label={selectedValues?.label ?? indicator.label}
+				measure={selectedValues?.measure ?? indicator}
 				row={selectedRow}
 				{noRowReason}
 				boroughRow={selectedBoroughRow}
+				boroughLabel={boroughData?.label ?? null}
+				boroughMeasure={boroughData?.measure ?? null}
 				{london}
 				provisionRow={selectedProvision}
 				activityLabel={activity?.label ?? 'the chosen activity'}
@@ -331,12 +464,9 @@
 		{/if}
 
 		<section class="provision" aria-labelledby="{uid}-provision">
-			<div class="sub-head">
-				<h4 id="{uid}-provision">Provision by borough</h4>
-				<IllustrativeBadge compact />
-			</div>
+			<h4 id="{uid}-provision">Provision by borough</h4>
 			<label class="field" for="{uid}-activity">
-				Activity
+				Activity (UK-CAT category)
 				<select
 					id="{uid}-activity"
 					value={activity?.id ?? ''}
@@ -347,16 +477,25 @@
 					{/each}
 				</select>
 			</label>
+			{#if suggested}
+				<p class="hint">
+					Suggested for this indicator: {suggested.label}, because {suggestionReason(indicator)}.
+					This link is hand-made, so choose another category if it fits your question better.
+				</p>
+			{/if}
 			<p class="method">
 				<strong>Method:</strong>
-				{PROVISION_METHOD}. Counts are per borough and not adjusted for population. Registered addresses are not
-				counted, because a registered address is not a service location.
+				{PROVISION_METHOD}. Counts are per borough and not adjusted for population.
+				{#if provisionData?.sessions_method}
+					<br /><strong>Open Sessions:</strong> {provisionData.sessions_method}
+				{/if}
 			</p>
-			{#if boroughData && provisionData && activity}
+			{#if provisionError}
+				<p class="error" role="alert">{provisionError}</p>
+			{:else if provisionData && activity && (boroughData || !hasBorough)}
 				<ProvisionBars
-					{indicator}
-					needRows={boroughData.rows}
-					provisionRows={provisionData.rows}
+					need={boroughData}
+					provision={provisionData}
 					activityLabel={activity.label}
 					selectedCode={selectedBoroughCode}
 					onSelect={selectArea}
@@ -378,10 +517,7 @@
 		min-width: 0;
 	}
 	.head {
-		display: flex;
-		justify-content: space-between;
-		align-items: flex-start;
-		gap: 0.6rem;
+		display: grid;
 	}
 	.kicker {
 		margin: 0;
@@ -412,6 +548,24 @@
 		margin: 0;
 		font-size: 0.74rem;
 		color: var(--mute);
+		line-height: 1.4;
+	}
+	.note {
+		margin: 0;
+		font-size: 0.76rem;
+		color: var(--ink-soft);
+		line-height: 1.4;
+	}
+	.caveats {
+		font-size: 0.74rem;
+		color: var(--ink-soft);
+	}
+	.caveats summary {
+		cursor: pointer;
+	}
+	.caveats p {
+		margin: 0.3rem 0 0;
+		line-height: 1.4;
 	}
 	.error {
 		margin: 0;
@@ -482,7 +636,9 @@
 		color: var(--ink-soft);
 		cursor: pointer;
 		text-align: center;
-		transition: background 140ms var(--ease), color 140ms var(--ease);
+		transition:
+			background 140ms var(--ease),
+			color 140ms var(--ease);
 	}
 	.segmented label.on {
 		background: var(--ink);
@@ -517,12 +673,6 @@
 		gap: 0.5rem;
 		padding-top: 0.7rem;
 		border-top: 1px solid var(--line);
-	}
-	.sub-head {
-		display: flex;
-		justify-content: space-between;
-		align-items: center;
-		gap: 0.5rem;
 	}
 	.provision select {
 		font-size: 0.85rem;
