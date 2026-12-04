@@ -88,7 +88,7 @@ No new hosted database. Lookups that depend on user input call public APIs direc
 
 47. As a charity manager, I want to see which charities share trustees with a given charity, shown as a count of shared trustees, so that I can find existing governance connections.
 48. As a trustee, I want trustee names never shown or searchable in the tool, so that individuals' personal data is minimised.
-49. As a charity manager, I want shared trustees identified by the Charity Commission's trustee ID rather than by name, so that two different people with the same name are not treated as one.
+49. As a charity manager, I want shared trustees identified by a register-issued trustee ID (CharityBase trustee id) rather than by name, so that two different people with the same name are not treated as one.
 50. As a charity manager, I want to see the funders that have given grants to a charity, with grant counts, amounts and year range, so that I can see its funding relationships.
 51. As a charity manager, I want to see which other charities share funders with a given charity, so that I can find organisations with experience of similar funding and potential co-applicants.
 52. As a charity manager, I want grants from the last five years shown by default, with a control to widen or narrow the period, so that I see current relationships first but can explore history.
@@ -134,11 +134,11 @@ No new hosted database. Lookups that depend on user input call public APIs direc
 80. As a maintainer, I want every published layer to carry provenance metadata (source, URL, publication and collection date, observation period, resolution, boundary version, licence, method, evidence type, suppression status), so that the app can display it and audits are possible.
 81. As a maintainer, I want every output validated against a schema before publication, so that broken data never reaches the site.
 82. As a maintainer, I want validation to enforce that missing is distinct from zero, rates keep their denominators, proportions lie between 0 and 1, grants are not double-counted, and incompatible geographies are not combined, so that the data-quality rules in the requirements are enforced automatically.
-83. As a maintainer, I want all charity data to enter through one normalised organisations input, so that the Charity Commission extract can later be replaced by the team's cleaned master charity list without touching the rest of the pipeline.
+83. As a maintainer, I want all charity data to enter through one normalised organisations input, so that the CharityBase source can later be replaced by the team's cleaned master charity list without touching the rest of the pipeline.
 84. As a maintainer, I want boundary computation separated from output formatting, so that London GeoJSON can later be swapped for England-wide vector tiles without rewriting the analysis.
 85. As a maintainer, I want each published file kept under about 5 MB, so that it loads quickly and fits the Workers static-asset limits.
 86. As a maintainer, I want a scheduled job that reruns the pipeline monthly and opens a pull request with the data changes, so that refreshed data is reviewed by a human before it deploys.
-87. As a maintainer, I want API keys for sources such as the Charity Commission API read only from local environment files that are never committed, so that secrets stay out of the public repository.
+87. As a maintainer, I want API keys for sources such as CharityBase read only from local environment files that are never committed, so that secrets stay out of the public repository.
 
 ### Integration with Peers
 
@@ -162,8 +162,8 @@ No new hosted database. Lookups that depend on user input call public APIs direc
 
 ### Architecture
 
-- **APIs first.** Sources with public APIs are called on demand from the Worker, with responses cached in D1: postcodes.io, Find that Charity, Charity Commission API, Open Referral UK and other service directories, OHID Fingertips, Nomis, ONS Open Geography feature services, OSM Overpass, NHS ODS, CQC, 360Giving Datastore. No relevant MCP servers exist for these sources (checked 2026-12-04).
-- **Bulk-only sources** (GeoDS Unified Census, Overture Places GeoParquet read remotely from S3, GIAS, IMD, UK-CAT, Charity Commission trustee and area-of-operation extracts) are processed by a Python pipeline (uv, DuckDB with the spatial extension, Polars, Pandera). DuckDB is an embedded file database, so nothing is hosted. Raw downloads are temporary and gitignored.
+- **APIs first.** Sources with public APIs are called on demand from the Worker, with responses cached in D1: postcodes.io, **CharityBase GraphQL API (primary charity source)**, Find that Charity, Open Referral UK and other service directories, OHID Fingertips, Nomis, ONS Open Geography feature services, OSM Overpass, NHS ODS, CQC, 360Giving Datastore. No relevant MCP servers exist for these sources (checked 2026-12-04).
+- **Bulk-only sources** (GeoDS Unified Census, Overture Places GeoParquet read remotely from S3, GIAS, IMD, UK-CAT, and the Charity Commission trustee and area-of-operation extracts only where CharityBase lacks those fields) are processed by a Python pipeline (uv, DuckDB with the spatial extension, Polars, Pandera). DuckDB is an embedded file database, so nothing is hosted. Raw downloads are temporary and gitignored.
 - Spatial work (point-in-polygon, aggregation to borough, service-area intersection) runs in DuckDB spatial inside the pipeline, not in the browser or the Worker. There is no ad-hoc spatial query on user-drawn shapes.
 - Outputs go only to bindings the hack-day app already provides: tables to **D1**, large map layers (GeoJSON or PMTiles) to **R2** or static assets. Writes to D1/R2 happen through GitHub Actions, since the contributor has no Cloudflare account access.
 - The pipeline separates computation from export, so GeoJSON can later become PMTiles without changing the analysis.
@@ -192,7 +192,7 @@ No new hosted database. Lookups that depend on user input call public APIs direc
   - declared operating areas, including a national flag;
   - provenance fields.
 
-  Its input is the Charity Commission public extract filtered to charities linked to London. It is the only entry point for organisation data, so it can be swapped for the team's cleaned master list later.
+  Its input is the **CharityBase API** (charity profile, finances, geo codes, area of operation, trustees), filtered to charities linked to London. CharityBase needs an API key from charitybase.uk/console/keys. Its data has not been confirmed current (its API code was last updated in 2022): each record keeps CharityBase's own as-of date, and the Charity Commission public extract is the fallback for missing or stale fields. It is the only entry point for organisation data, so it can be swapped for the team's cleaned master list later.
 - **Geographic areas**: GSS code, name, geography type, boundary version and geometry.
 - **Indicator observations**: one record per area, indicator and period, with:
   - numerator, denominator and value;
@@ -268,7 +268,7 @@ No new hosted database. Lookups that depend on user input call public APIs direc
 
 ### Network
 
-- The network shows current trustees only, as of the Charity Commission extract date. Grants default to the last five years, with an adjustable period.
+- Trustees come from CharityBase (`trustees { id, name, trusteeships, otherCharities }`), which already lists each trustee's other charities. If CharityBase is missing or stale for a charity, the Charity Commission public trustee extract (`trustee_id`, current appointments) fills the gap. The network shows current trustees only, as of the source date. Grants default to the last five years, with an adjustable period.
 - The drawer shows first- and second-degree connections. Edges carry their status and evidence.
 - Fixed copy states that connections do not imply trust, endorsement, acquaintance or preferential access to funding.
 
@@ -286,7 +286,7 @@ No new hosted database. Lookups that depend on user input call public APIs direc
 ### Operations
 
 - The pipeline is run manually at first, with a documented command. A later scheduled GitHub Action reruns it monthly and opens a pull request with the data diff. Worker cron triggers are not used.
-- Secrets (API keys such as the Charity Commission key, and the existing OpenRouter key) are read only from gitignored local environment files or the hack-day project environment.
+- Secrets (API keys such as the CharityBase key, and the existing OpenRouter key) are read only from gitignored local environment files or the hack-day project environment.
 
 ### Peers
 
@@ -352,8 +352,8 @@ The existing type check (`pnpm check`) stays required. The Vitest and Playwright
 ## Further Notes
 
 - Guiding principles from the requirements document apply throughout: facts before scores, relationships before rankings, place before proximity, evidence before inference, complementarity alongside similarity, and human knowledge alongside institutional data. Absence from a dataset is never presented as absence from a community.
-- Charity Commission extract files (charity, area of operation, trustee) and the per-charity UK-CAT file were confirmed downloadable on 2026-12-04.
+- CharityBase API is live (2026-12-04) and requires a key; its schema exposes trustees with ids and other charities. Charity Commission extract files (charity, area of operation, trustee) and the per-charity UK-CAT file were confirmed downloadable on 2026-12-04 as fallbacks.
 - OpenStreetMap data is ODbL: derived outputs carry attribution and share-alike terms. Charity Commission, ONS, DfE and NHS ODS data are OGL. 360Giving and Open Referral UK licences are per publisher and must be checked per source.
-- The team's cleaned master charity list, if it becomes available, replaces the Charity Commission extract as the organisations input. No other change is needed.
+- The team's cleaned master charity list, if it becomes available, replaces CharityBase as the organisations input. No other change is needed.
 - Upstream hosting and the shared LLM key may stop after the hack day. The work stays AGPL and can be forked to independent hosting later.
 - Open Referral UK inventory settled: see "Open Referral UK roles". The contributor machine has little free disk, so pipelines prefer filtered or bbox-limited downloads (for example Overture Places queried by London bbox) over full national dumps.
