@@ -1739,9 +1739,9 @@
 	}
 
 	.top-nav .ghost.on {
-		background: var(--surface-strong);
-		color: var(--accent-ink);
-		border: 1px solid var(--accent-line);
+		background: var(--accent);
+		color: #fff;
+		border: 1px solid var(--accent);
 		box-shadow: 0 1px 2px rgba(22, 101, 52, 0.08);
 	}
 
@@ -2458,29 +2458,29 @@
 	}
 
 	.purpose-fit .track i {
-		background: var(--accent);
+		background: var(--fit-purpose);
 	}
 
 	.size-fit .track i {
-		background: var(--accent);
+		background: var(--fit-size);
 	}
 
 	.location-fit .track i {
-		background: var(--accent);
+		background: var(--fit-location);
 	}
 
 	.purpose-fit {
-		background: var(--surface-2);
+		background: var(--fit-purpose-soft);
 		border-color: transparent;
 	}
 
 	.size-fit {
-		background: var(--surface-2);
+		background: var(--fit-size-soft);
 		border-color: transparent;
 	}
 
 	.location-fit {
-		background: var(--surface-2);
+		background: var(--fit-location-soft);
 		border-color: transparent;
 	}
 
@@ -3233,10 +3233,6 @@
 			width: 100%;
 		}
 
-		.app .top,
-		.app .search-panel {
-			position: static;
-		}
 		.top-nav {
 			order: 3;
 			width: 100%;
@@ -3291,5 +3287,11 @@
 	}
 	:global(main) {
 		overflow-x: clip;
+	}
+	@media (max-width: 980px) {
+		.app .top,
+		.app .search-panel {
+			position: static;
+		}
 	}
 </style>

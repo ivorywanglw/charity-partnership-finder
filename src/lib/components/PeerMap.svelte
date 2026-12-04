@@ -172,11 +172,12 @@
 		if (prefer === 'modern') {
 			basemap = 'modern';
 			let fails = 0;
-			// Esri World Light Gray Canvas: quiet base so peer markers carry the colour
+			// Esri World Street Map: full colour, no API key; softened in CSS (.map-tiles)
 			const streets = L.tileLayer(
-				'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}',
+				'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',
 				{
 					maxZoom: 19,
+					className: 'map-tiles',
 					attribution:
 						'Tiles &copy; <a href="https://www.esri.com/">Esri</a> · &copy; OpenStreetMap'
 				}
@@ -296,7 +297,7 @@
 					Waiting for peers
 				{:else}
 					{points.filter((p) => p.kind === 'peer').length} peers · {basemap === 'modern'
-						? 'Light basemap'
+						? 'Colour basemap'
 						: 'OSM'}
 				{/if}
 			</p>
@@ -571,5 +572,8 @@
 
 	:global(.peer-map-popup .pm-links a:hover) {
 		text-decoration: underline;
+	}
+	:global(.map-tiles) {
+		filter: saturate(0.7) brightness(1.04);
 	}
 </style>

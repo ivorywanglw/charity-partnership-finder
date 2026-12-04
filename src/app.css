@@ -10,7 +10,7 @@
 	--mute: #63636b;
 	--line: #e4e4e7;
 	--line-strong: #d4d4d8;
-	--canvas: #fafafa;
+	--canvas: #f5f6f2;
 	--surface: #ffffff;
 	--surface-strong: #ffffff;
 	--surface-2: #f4f4f5;
@@ -25,7 +25,15 @@
 	--highlight-line: #ecd3b0;
 	--focus: var(--highlight);
 	--focus-soft: var(--highlight-soft);
-	--sky-soft: var(--surface-2);
+	--sky: #2b5f8f;
+	--sky-soft: #eef4fa;
+	--sky-line: #c9dbec;
+	--fit-purpose: var(--accent);
+	--fit-purpose-soft: var(--accent-soft);
+	--fit-size: var(--sky);
+	--fit-size-soft: var(--sky-soft);
+	--fit-location: #b45309;
+	--fit-location-soft: var(--highlight-soft);
 	--danger: #b91c1c;
 	--radius: 6px;
 	--radius-lg: 10px;
