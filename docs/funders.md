@@ -13,7 +13,7 @@ accuracy remain inputs. The grant library at `/grants` is accessible from the sa
 
 The Peers results page links to `/funders` using `fundingLink(focus, peers)` from
 `src/lib/funding/handoff.ts`. The URL carries the charity ID, display name, optional annual income
-and deduplicated peer IDs. The Funders page validates the handoff and loads funding evidence;
+and deduplicated peer IDs, plus the entered purpose (or charity description). The Funders page validates the handoff and loads funding evidence;
 the Peers server action does not depend on the funding database. The project form also works
 without peers or a populated database. The existing peer seeds include demo entries: funder evidence
 only matches supplied IDs and uses the publisher's actual recipient names. Do not present a name/ID
@@ -22,8 +22,9 @@ context, not an authoritative registry lookup.
 
 ## Programme matching
 
-The form asks for the total grant request, project focus, cost category, start date and country.
-Annual organisation income is optional. The project note is for reference; matching does not use NLP.
+The form starts with a free-text **Purpose**, then asks for the total grant request, project focus,
+cost category, start date and country. Annual organisation income is optional. Purpose carries over
+from Peers and stays editable. A blank purpose preserves the structured baseline.
 `src/lib/funding/matching.ts` produces a pass, mismatch or unknown for each checked condition:
 
 - A confirmed mismatch puts a programme in **Not a fit**, regardless of peer support.
@@ -38,8 +39,14 @@ applicant legal form, beneficiary requirements and other unstructured restrictio
 in `toConfirm`. An out-of-date review disables its old conditions rather than applying stale
 limits. A closed programme is set aside.
 
-Results sort by match category, current open status, checked matches, supported peer count, then
-programme ID. The planner requests up to 300 historical funder candidates before matching programmes;
+Results sort by match category, current open status, purpose word overlap, checked matches, supported
+peer count, then programme ID. `purpose.ts` counts distinct shared terms from programme titles,
+non-exclusion eligibility clauses and reviewed focus labels. A small explicit English synonym map
+connects terms such as football to sport; repeated words do not increase the score. Cards show the
+terms used. This is a lexical baseline, not a trained model or an eligibility check, and it does not
+interpret negation or full sentence meaning. No match leaves the other checks and programmes visible.
+Purpose does not override mismatches or change the checked project focus. The planner requests up to
+300 historical funder candidates before matching programmes;
 the independent API retains its five-funder default. Peer evidence is funder-level and does not prove
 eligibility for a particular programme. No success probability or model performance is claimed.
 

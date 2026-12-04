@@ -24,12 +24,8 @@
 	const initial = untrack(() => data);
 	let amount = $state<number | undefined>(initial.context.demo ? 8000 : undefined);
 	let startDate = $state(initial.suggestedStart);
-	let description = $state(
-		initial.context.demo
-			? 'Weekly football and boxing sessions for young people in our local community.'
-			: ''
-	);
-	let focus = $state<Focus>(initial.context.demo ? 'sport' : 'community');
+	let description = $state(initial.context.purpose);
+	let focus = $state<Focus>(initial.context.demo ? 'sport' : 'other');
 	let expense = $state<Expense>('activities');
 	let country = $state<Country>('England');
 	let income = $state<number | undefined>(initial.context.annualIncome ?? undefined);
@@ -139,6 +135,18 @@
 				</div>
 			</div>
 			<form onsubmit={compare}>
+				<label for="project-purpose">Purpose <span>In your own words</span></label>
+				<textarea
+					id="project-purpose"
+					rows="4"
+					maxlength="2000"
+					placeholder="e.g. Free football sessions for young people, helping them stay active and build confidence."
+					aria-describedby="purpose-hint"
+					bind:value={description}></textarea>
+				<small id="purpose-hint" class="purpose-hint">
+					What do you do, and who benefits? We use your words to order programmes within each fit
+					group.
+				</small>
 				<label for="grant-amount">Grant amount requested <span>GBP · total request</span></label>
 				<div class="money-input">
 					<span aria-hidden="true">£</span><input
@@ -180,7 +188,7 @@
 					{#each countries as name}<option>{name}</option>{/each}
 				</select>
 				<details class="extra-details">
-					<summary>Organisation size &amp; project note <span>optional</span></summary>
+					<summary>Organisation size <span>optional</span></summary>
 					<div>
 						<label for="annual-income">Annual organisation income (£)</label><input
 							id="annual-income"
@@ -190,14 +198,6 @@
 							placeholder="Leave blank if unknown"
 							bind:value={income}
 						/>
-						<label for="project-note">A note about your project</label><textarea
-							id="project-note"
-							rows="3"
-							maxlength="2000"
-							placeholder="Who will benefit, and how?"
-							bind:value={description}></textarea><small>
-							For your reference when reading the guidance. Matching uses your selections above.
-						</small>
 					</div>
 				</details>
 				<button class="compare-button" type="submit">
@@ -278,6 +278,12 @@
 					Confirmed mismatches are set aside. These are preliminary checks; each programme has
 					further eligibility requirements.
 				</p>
+				{#if description.trim() && !visible.some((match) => match.purpose.score > 0)}
+					<p class="purpose-hint">
+						No wording overlap found in this view. Try a few English keywords about your activities
+						or beneficiaries; the programme checks still apply.
+					</p>
+				{/if}
 				<div class="result-filters" role="group" aria-label="Filter programme results">
 					<button
 						class:active={filter === 'leads'}
@@ -336,9 +342,9 @@
 				<div class="results-footnote">
 					<span aria-hidden="true">◈</span>
 					<p>
-						Matching uses checked conditions and your selected project focus. Peer support is a
-						supporting signal, not a chance of success. An old award does not mean the funder is
-						open today.
+						Matching uses checked conditions, your selected focus and purpose word overlap. Peer
+						support is a supporting signal, not a chance of success. An old award does not mean the
+						funder is open today.
 					</p>
 				</div>
 			{/if}
@@ -347,6 +353,13 @@
 </div>
 
 <style>
+	.purpose-hint {
+		display: block;
+		font-size: 11px;
+		line-height: 1.6;
+		color: var(--mute);
+		margin: 7px 0 15px;
+	}
 	:global(.shell:has(.funders-page) > main),
 	:global(.shell:has(.funders-page) > .topbar) {
 		animation: none;
@@ -574,13 +587,6 @@
 	}
 	.extra-details > div {
 		padding-top: 13px;
-	}
-	.extra-details small {
-		font-size: 10px;
-		color: #75806d;
-		line-height: 1.6;
-		display: block;
-		margin-top: 6px;
 	}
 	.compare-button {
 		display: flex;

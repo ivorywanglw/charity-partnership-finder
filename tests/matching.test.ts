@@ -9,6 +9,7 @@ import {
 	type FundingProject
 } from '../src/lib/funding/matching.ts';
 import { fundingContext, fundingLink } from '../src/lib/funding/handoff.ts';
+import { purposeOverlap } from '../src/lib/funding/purpose.ts';
 
 const now = new Date('2026-12-04T12:00:00Z');
 const programmes = validateOpportunities(catalogue);
@@ -148,4 +149,54 @@ test('invalid or incomplete requests cannot quietly produce recommendations', ()
 		{ annualIncome: -1 }
 	])
 		assert.throws(() => validateProject({ ...project, ...change }, now));
+});
+
+test('purpose changes the order of equally eligible leads without changing eligibility', () => {
+	const input = {
+		...project,
+		focus: 'other' as const,
+		description: 'Climate and wildlife conservation'
+	};
+	const results = matchProgrammes(programmes, input, now);
+	assert.equal(results[0].programme.id, 'tnl-environment');
+	assert.deepEqual(results[0].purpose.terms, ['environment']);
+	const baseline = matchProgrammes(programmes, { ...input, description: '' }, now);
+	assert.notEqual(baseline[0].programme.id, results[0].programme.id);
+	for (const match of results)
+		assert.equal(
+			match.category,
+			baseline.find((m) => m.programme.id === match.programme.id)!.category
+		);
+	const overBudget = matchProgrammes(
+		programmes,
+		{ ...input, description: 'football sport', amount: 30000 },
+		now
+	);
+	assert.equal(
+		overBudget.find((m) => m.programme.id === 'sport-england-movement')!.category,
+		'not-fit'
+	);
+});
+
+test('purpose overlap uses distinct whole terms and does not reward exclusion-only words', () => {
+	const sport = p('sport-england-movement');
+	assert.deepEqual(purposeOverlap('Football FOOTBALL boxing', sport).terms, ['sport']);
+	assert.equal(purposeOverlap('We want to help people', sport).score, 0);
+	assert.equal(purposeOverlap('sportingness', sport).score, 0);
+	assert.equal(purposeOverlap('qwerty', sport).score, 0);
+	assert.equal(purposeOverlap('sports clubs', p('screwfix-buildings')).score, 0);
+});
+
+test('purpose survives the peer handoff and is bounded on read', () => {
+	const purpose = 'Housing & advice for refugees / migrants';
+	const context = fundingContext(
+		new URL(fundingLink(null, [{ id: 'GB-CHC-2' }], purpose), 'https://example.org').searchParams
+	);
+	assert.equal(context.purpose, purpose);
+	assert.equal(fundingContext(new URLSearchParams()).purpose, '');
+	assert.equal(
+		fundingContext(new URLSearchParams({ purpose: 'x'.repeat(2500) })).purpose.length,
+		2000
+	);
+	assert.throws(() => validateProject({ ...project, description: 'x'.repeat(2001) }, now));
 });

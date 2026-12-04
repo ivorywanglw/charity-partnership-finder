@@ -166,6 +166,6 @@
 		<p class="eyebrow">YOUR NEXT STEP</p>
 		<h2>Find funding for your next project</h2>
 		<p class="lede">Take these peers to Funders. Add your budget and project plans to compare programmes and see who has supported similar organisations.</p>
-		<a class="button" href={fundingLink(form.focus, form.peers)}>Explore funders for these peers →</a>
+		<a class="button" href={fundingLink(form.focus, form.peers, form.purpose || form.focus?.description || '')}>Explore funders for these peers →</a>
 	</section>
 {/if}

@@ -1,4 +1,5 @@
 import { opportunityStatus, type Opportunity } from './opportunities.ts';
+import { purposeOverlap } from './purpose.ts';
 import {
 	countries,
 	expenses,
@@ -51,7 +52,7 @@ export function validateProject(project: FundingProject, now: Date) {
 	)
 		throw new Error('Choose the project focus, expense and location.');
 	if (typeof project.description !== 'string' || project.description.length > 2000)
-		throw new Error('Keep the project note under 2,000 characters.');
+		throw new Error('Keep your purpose under 2,000 characters.');
 	if (
 		project.annualIncome !== null &&
 		(!Number.isFinite(project.annualIncome) || project.annualIncome < 0)
@@ -205,6 +206,7 @@ export function assessProgramme(
 			: 'check';
 	return {
 		programme,
+		purpose: purposeOverlap(project.description, programme),
 		checks,
 		category,
 		peer: peer ?? null,
@@ -229,6 +231,7 @@ export function matchProgrammes(
 			(a, b) =>
 				rank[a.category] - rank[b.category] ||
 				Number(b.currentStatus === 'open') - Number(a.currentStatus === 'open') ||
+				b.purpose.score - a.purpose.score ||
 				b.passed - a.passed ||
 				(b.peer?.peerCount ?? 0) - (a.peer?.peerCount ?? 0) ||
 				a.programme.id.localeCompare(b.programme.id)

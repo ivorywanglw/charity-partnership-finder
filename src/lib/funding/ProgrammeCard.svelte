@@ -61,6 +61,15 @@
 					: match.currentStatus}
 		</span>
 	</div>
+	{#if match.purpose.terms.length}
+		<div class="purpose-overlap">
+			<strong>Purpose overlap</strong>
+			<p>{match.purpose.terms.join(' · ')}</p>
+			<small>
+				Shared words or related terms in the programme description. Check the full remit.
+			</small>
+		</div>
+	{/if}
 	<div class="check-highlights">
 		{#each highlights as check}<div
 				class="check"
@@ -137,6 +146,24 @@
 </article>
 
 <style>
+	.purpose-overlap {
+		border-left: 2px solid #adc19e;
+		padding: 4px 12px;
+		margin-bottom: 20px;
+		color: #526448;
+	}
+	.purpose-overlap strong {
+		font-size: 11px;
+	}
+	.purpose-overlap p {
+		font-size: 12px;
+		margin: 5px 0;
+	}
+	.purpose-overlap small {
+		font-size: 10px;
+		line-height: 1.6;
+		display: block;
+	}
 	.programme-card {
 		background: #fff;
 		border: 1px solid #dbe4dc;
