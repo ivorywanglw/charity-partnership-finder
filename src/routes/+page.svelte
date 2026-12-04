@@ -2,6 +2,8 @@
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { onMount } from 'svelte';
+	import { fundingLink } from '#lib/funding/handoff.ts';
+	import WorkspaceFunders from '#lib/funding/WorkspaceFunders.svelte';
 	import PeerMap from '#lib/components/PeerMap.svelte';
 	import TrusteeChart from '#lib/components/TrusteeChart.svelte';
 	import {
@@ -19,10 +21,23 @@
 		filterPurposeSuggestions
 	} from '#lib/data/peers.js';
 	import { sharedTrusteesBetween, trusteeIdFromName, type TrusteeNode } from '#lib/trustees.js';
+	import { place } from '#lib/place/state.svelte.js';
+	import { aboutSections, detailSections } from '#lib/place/registry.js';
+	import { buildPlaceContext, toCharityRef } from '#lib/place/shell/context.js';
+	import { mountPlaceShell } from '#lib/place/shell/shell.svelte.js';
+	import { placeEntries } from '#lib/place/shell/url.js';
+	import PlacePanel from '#lib/place/shell/PlacePanel.svelte';
+	import PlaceDetailSections from '#lib/place/shell/PlaceDetailSections.svelte';
+	import PlaceAboutSections from '#lib/place/shell/PlaceAboutSections.svelte';
 
 	let { data } = $props();
 
-	let view = $state<'workspace' | 'compare' | 'trustees' | 'about'>('workspace');
+	let view = $state<'workspace' | 'compare' | 'trustees' | 'about' | 'funders'>('workspace');
+	let fundersOpened = $state(false);
+	function openFunders() {
+		fundersOpened = true;
+		view = 'funders';
+	}
 	let selected = $state<string[]>([]);
 	let activeId = $state<string | null>(null);
 	let busy = $state(false);
@@ -33,6 +48,9 @@
 	let purposeSuggestOpen = $state(false);
 	let purposeHighlight = $state(-1);
 	let postcodeQuery = $state('');
+	let sortQuery = $state<'match' | 'distance' | 'income'>('match');
+	let radiusQuery = $state(DEFAULT_SETTINGS.defaultRadius);
+	let incomeQuery = $state(DEFAULT_SETTINGS.defaultIncomePreset);
 	let locating = $state(false);
 	let locateError = $state<string | null>(null);
 	let locateLabel = $state<string | null>(null);
@@ -75,8 +93,46 @@
 
 	const filters = $derived(data.filters);
 	const peers = $derived(data.peers ?? []);
-	const comparePeers = $derived(peers.filter((p) => selected.includes(p.id)));
-	const activePeer = $derived(peers.find((p) => p.id === activeId) ?? null);
+	/** Client reorder so Best match / Nearest / Income apply immediately. */
+	const sortedPeers = $derived.by(() => {
+		const list = [...peers];
+		if (sortQuery === 'distance') {
+			list.sort(
+				(a, b) =>
+					(a.distanceMiles ?? Number.POSITIVE_INFINITY) -
+						(b.distanceMiles ?? Number.POSITIVE_INFINITY) || b.score.total - a.score.total
+			);
+		} else if (sortQuery === 'income') {
+			list.sort((a, b) => {
+				if (a.income == null && b.income == null) return b.score.total - a.score.total;
+				if (a.income == null) return 1;
+				if (b.income == null) return -1;
+				return b.income - a.income || b.score.total - a.score.total;
+			});
+		} else {
+			list.sort((a, b) => b.score.total - a.score.total);
+		}
+		return list;
+	});
+	const comparePeers = $derived(
+		selected
+			.map((id) => sortedPeers.find((p) => p.id === id))
+			.filter((p): p is (typeof sortedPeers)[number] => Boolean(p))
+	);
+	const fundingPeers = $derived(comparePeers.length ? comparePeers : sortedPeers);
+	const fundersHref = $derived(
+		fundingLink(
+			data.focus,
+			fundingPeers,
+			filters.q || data.focus?.description || '',
+			{
+				area: [data.origin?.adminDistrict, filters.postcode].filter(Boolean).join(', '),
+				country: filters.country,
+				returnTo: `${page.url.pathname}${page.url.search}`
+			}
+		)
+	);
+	const activePeer = $derived(sortedPeers.find((p) => p.id === activeId) ?? null);
 	const mapSpotlight = $derived(
 		activePeer ??
 			(data.focus
@@ -93,11 +149,11 @@
 						website: data.focus.website
 					}
 				: null) ??
-			peers[0] ??
+			sortedPeers[0] ??
 			null
 	);
 	const spotlightIsPeer = $derived(
-		Boolean(mapSpotlight && peers.some((p) => p.id === mapSpotlight.id))
+		Boolean(mapSpotlight && sortedPeers.some((p) => p.id === mapSpotlight.id))
 	);
 	const trusteeGraph = $derived(data.trusteeGraph ?? { trustees: [], boards: [], sharedCount: 0 });
 	const selectedTrustee = $derived(
@@ -126,19 +182,57 @@
 			);
 		})
 	);
+	const focusBoardId = $derived(data.focus?.id ?? null);
+	/** Selected peer, else search focus charity — shown first in Trustees. */
+	const currentCharityId = $derived(
+		(activeId && trusteeGraph.boards.some((b) => b.id === activeId) ? activeId : null) ??
+			(focusBoardId && trusteeGraph.boards.some((b) => b.id === focusBoardId)
+				? focusBoardId
+				: null)
+	);
 	const filteredBoards = $derived(
-		trusteeGraph.boards.filter((b) => {
-			const q = trusteeQuery.trim().toLowerCase();
-			if (!q) return true;
-			return (
-				b.name.toLowerCase().includes(q) ||
-				b.number.toLowerCase().includes(q) ||
-				b.trustees.some((t) => t.name.toLowerCase().includes(q))
-			);
-		})
+		trusteeGraph.boards
+			.filter((b) => {
+				const q = trusteeQuery.trim().toLowerCase();
+				if (!q) return true;
+				return (
+					b.name.toLowerCase().includes(q) ||
+					b.number.toLowerCase().includes(q) ||
+					b.trustees.some((t) => t.name.toLowerCase().includes(q))
+				);
+			})
+			.sort((a, b) => {
+				const aCur = a.id === currentCharityId || a.id === focusBoardId ? 0 : 1;
+				const bCur = b.id === currentCharityId || b.id === focusBoardId ? 0 : 1;
+				if (aCur !== bCur) return aCur - bCur;
+				if (a.id === focusBoardId) return -1;
+				if (b.id === focusBoardId) return 1;
+				return 0;
+			})
 	);
 	const peerById = $derived(new Map(peers.map((p) => [p.id, p])));
 	const purposeSuggestions = $derived(filterPurposeSuggestions(purposeQuery, 8));
+
+	// Place (off unless ?place=1 or the Place toggle): URL sync, shared context, boundary layer.
+	mountPlaceShell(() =>
+		buildPlaceContext({
+			focus: data.focus,
+			peers: sortedPeers,
+			origin: data.origin,
+			query: filters.q,
+			radiusMiles: data.idle ? null : filters.radius
+		})
+	);
+	/** The charity shown in the selected-peer card, for Place detail sections. */
+	const placeCharity = $derived.by(() => {
+		if (!mapSpotlight) return null;
+		const peer = sortedPeers.find((p) => p.id === mapSpotlight.id);
+		if (peer) return toCharityRef(peer);
+		return data.focus?.id === mapSpotlight.id ? toCharityRef(data.focus) : null;
+	});
+	const placeFormFields = $derived(
+		placeEntries({ enabled: place.enabled, mode: place.mode, params: place.params })
+	);
 
 	onMount(() => {
 		const loaded = loadSettings();
@@ -148,6 +242,9 @@
 		trusteeMode = loaded.defaultTrusteeMode;
 		purposeQuery = filters.q ?? '';
 		postcodeQuery = filters.postcode || loaded.orgPostcode || '';
+		sortQuery = (filters.sort as typeof sortQuery) || loaded.defaultSort;
+		radiusQuery = filters.radius ?? loaded.defaultRadius;
+		incomeQuery = filters.incomePreset || loaded.defaultIncomePreset;
 		if (!filters.postcode) {
 			void useCurrentLocation({ silent: true, persist: !loaded.orgPostcode });
 		}
@@ -155,10 +252,10 @@
 
 	$effect(() => {
 		purposeQuery = filters.q ?? '';
-	});
-
-	$effect(() => {
 		if (filters.postcode) postcodeQuery = filters.postcode;
+		sortQuery = (filters.sort as typeof sortQuery) || settings.defaultSort;
+		radiusQuery = filters.radius ?? settings.defaultRadius;
+		incomeQuery = filters.incomePreset || settings.defaultIncomePreset;
 	});
 
 	async function useCurrentLocation(opts?: { silent?: boolean; persist?: boolean }) {
@@ -311,6 +408,16 @@
 		view = 'trustees';
 	}
 
+	/** Open Trustees on the current search/selected charity so it appears immediately. */
+	function showTrustees() {
+		view = 'trustees';
+		if (!currentCharityId) return;
+		selectedBoardId = currentCharityId;
+		lookupBoard = null;
+		trusteePick = 'board';
+		trusteeMode = 'charities';
+	}
+
 	function selectPeer(id: string) {
 		activeId = id;
 		view = 'workspace';
@@ -439,7 +546,7 @@
 				'website',
 				'profile_url'
 			],
-			...peers.map((p, i) => [
+			...sortedPeers.map((p, i) => [
 				String(i + 1),
 				p.name,
 				p.number,
@@ -506,10 +613,10 @@
 	});
 
 	$effect(() => {
-		const list = peers;
+		const list = sortedPeers;
 		const preferTop = settings.autoOpenTopMatch;
 		activeId = preferTop && list[0] ? list[0].id : null;
-		// Default compare shortlist: top 3 peers from each search
+		// Default compare shortlist: top 3 under the active sort
 		selected = list.slice(0, 3).map((p) => p.id);
 		brief = null;
 		briefError = null;
@@ -536,6 +643,13 @@
 			<button
 				type="button"
 				class="ghost"
+				class:on={view === 'funders'}
+				aria-current={view === 'funders' ? 'page' : undefined}
+				onclick={openFunders}>Funders</button
+			>
+			<button
+				type="button"
+				class="ghost"
 				class:on={view === 'compare'}
 				onclick={() => (view = 'compare')}
 				>Compare{selected.length ? ` · ${selected.length}` : ''}</button
@@ -544,7 +658,7 @@
 				type="button"
 				class="ghost"
 				class:on={view === 'trustees'}
-				onclick={() => (view = 'trustees')}
+				onclick={showTrustees}
 				>Trustees{trusteeGraph.sharedCount ? ` · ${trusteeGraph.sharedCount}` : ''}</button
 			>
 			<button
@@ -610,7 +724,7 @@
 		</div>
 	</header>
 
-	<section class="search-panel" class:expanded={filtersOpen}>
+	<section class="search-panel" class:expanded={filtersOpen} hidden={view === 'funders'}>
 		<form
 			class="filter-form compact"
 			method="GET"
@@ -620,9 +734,11 @@
 			}}
 		>
 			<input type="hidden" name="limit" value={settings.peerResultLimit} />
+			{#each placeFormFields as [name, value] (name)}
+				<input type="hidden" {name} {value} />
+			{/each}
 			{#if !filtersOpen}
 				<input type="hidden" name="country" value={filters.country ?? settings.defaultCountry} />
-				<input type="hidden" name="sort" value={filters.sort ?? settings.defaultSort} />
 				{#if (data.idle ? settings.defaultRegisteredAfter : filters.registeredAfter) }
 					<input
 						type="hidden"
@@ -642,13 +758,20 @@
 			{/if}
 
 			<div class="filter-bar">
+				<input
+					class="number-input"
+					name="number"
+					value={filters.number || (data.idle ? settings.orgNumber : '')}
+					placeholder="Charity no."
+					aria-label="Charity number"
+				/>
 				<div class="purpose-wrap">
 					<input
 						class="purpose-input"
 						name="q"
 						bind:value={purposeQuery}
-						placeholder="Purpose — e.g. refugees, food poverty"
-						aria-label="Purpose"
+						placeholder="Search purpose — e.g. refugees, food poverty"
+						aria-label="Purpose search"
 						role="combobox"
 						aria-autocomplete="list"
 						aria-expanded={purposeSuggestOpen && purposeSuggestions.length > 0}
@@ -688,13 +811,6 @@
 						</ul>
 					{/if}
 				</div>
-				<input
-					class="number-input"
-					name="number"
-					value={filters.number || (data.idle ? settings.orgNumber : '')}
-					placeholder="Charity no."
-					aria-label="Charity number"
-				/>
 				<div class="postcode-wrap">
 					<input
 						class="postcode-input"
@@ -714,25 +830,19 @@
 						{locating ? '…' : 'Near me'}
 					</button>
 				</div>
-				<select
-					class="radius-input"
-					name="radius"
-					aria-label="Radius"
-				>
+				<select class="sort-input" name="sort" aria-label="Sort by" bind:value={sortQuery}>
+					<option value="match">Best match</option>
+					<option value="distance">Nearest</option>
+					<option value="income">Highest income</option>
+				</select>
+				<select class="radius-input" name="radius" aria-label="Miles" bind:value={radiusQuery}>
 					{#each RADIUS_OPTIONS as r}
-						<option value={r} selected={(filters.radius ?? settings.defaultRadius) === r}
-							>{r} mi</option
-						>
+						<option value={r}>{r} mi</option>
 					{/each}
 				</select>
-				<select class="income-input" name="size" aria-label="Income">
+				<select class="income-input" name="size" aria-label="Amount" bind:value={incomeQuery}>
 					{#each INCOME_PRESETS as preset}
-						<option
-							value={preset.id}
-							selected={(data.idle
-								? settings.defaultIncomePreset
-								: filters.incomePreset) === preset.id}>{preset.label}</option
-						>
+						<option value={preset.id}>{preset.label}</option>
 					{/each}
 				</select>
 				<button class="accent search-btn" disabled={busy}
@@ -756,6 +866,11 @@
 						{#if data.totalCount}· {data.totalCount.toLocaleString('en-GB')} hits{/if}
 						{#if data.elapsedMs}· {data.elapsedMs} ms{/if}
 						{#if data.origin?.adminDistrict}· {data.origin.adminDistrict}{/if}
+						· sorted by {sortQuery === 'distance'
+							? 'nearest'
+							: sortQuery === 'income'
+								? 'highest income'
+								: 'best match'}
 					{:else if locateLabel}
 						Location · {locateLabel}
 					{/if}
@@ -784,26 +899,6 @@
 								value="ni"
 								selected={(filters.country ?? settings.defaultCountry) === 'ni'}
 								>Northern Ireland</option
-							>
-						</select>
-					</label>
-					<label class="field"
-						>Sort
-						<select name="sort">
-							<option
-								value="match"
-								selected={(filters.sort ?? settings.defaultSort) === 'match'}
-								>Best match</option
-							>
-							<option
-								value="distance"
-								selected={(filters.sort ?? settings.defaultSort) === 'distance'}
-								>Nearest</option
-							>
-							<option
-								value="income"
-								selected={(filters.sort ?? settings.defaultSort) === 'income'}
-								>Income</option
 							>
 						</select>
 					</label>
@@ -878,9 +973,36 @@
 		</form>
 	</section>
 
-	{#if data.searchError}
+	{#if data.searchError && view !== 'funders'}
 		<p class="error banner" role="alert">{data.searchError}</p>
 	{/if}
+
+	{#if fundersOpened}
+		<section class="workspace-funders" hidden={view !== 'funders'} aria-label="Funders">
+			<WorkspaceFunders href={fundersHref} active={view === 'funders'} onChangePeers={() => (view = 'workspace')} />
+		</section>
+	{/if}
+
+	{#snippet fundingNextStep()}
+		<aside class="funding-next" aria-label="Find funding for your work">
+			<div>
+				<p class="kicker">YOUR NEXT STEP · FUNDERS</p>
+				<h2>See who could support your work</h2>
+				<p class="muted">
+					Explore funding programmes for {data.focus ? data.focus.name : 'your purpose'}
+					{#if fundingPeers.length} and see who has supported similar charities.{:else}.{/if}
+				</p>
+				{#if fundingPeers.length}
+					<p class="funding-selection">
+						Using {fundingPeers.length} {comparePeers.length ? 'selected' : 'matching'}
+						peer{fundingPeers.length === 1 ? '' : 's'} · {fundingPeers.slice(0, 3).map((p) => p.name).join(' · ')}
+						{#if fundingPeers.length > 3} + {fundingPeers.length - 3} more{/if}
+					</p>
+				{/if}
+			</div>
+			<button type="button" class="accent" onclick={openFunders}>Explore funders →</button>
+		</aside>
+	{/snippet}
 
 	{#if view === 'about'}
 		<section class="panel about">
@@ -975,6 +1097,9 @@
 					<a href="/settings">Settings</a> page.
 				</p>
 			</section>
+			{#if place.enabled && aboutSections.length}
+				<PlaceAboutSections sections={aboutSections} />
+			{/if}
 		</section>
 	{:else if view === 'trustees'}
 		<section class="panel trustees-panel">
@@ -1011,9 +1136,12 @@
 				<p class="error banner" role="alert">{trusteeLookupError}</p>
 			{/if}
 
-			{#if !trusteeGraph.trustees.length && !lookupBoard}
+			{#if !trusteeGraph.boards.length && !lookupBoard}
 				<div class="empty">
-					<p>Run a search with a charity number to load boards and build the hierarchy.</p>
+					<p>
+						Search with a charity number (or select a peer) so the current charity and its board
+						appear here.
+					</p>
 					<button type="button" class="secondary" onclick={() => (view = 'workspace')}
 						>Back to workspace</button
 					>
@@ -1079,6 +1207,9 @@
 														>
 															<span class="tree-title">{charity.name}</span>
 															<span class="muted">#{charity.number}</span>
+															{#if charity.id === focusBoardId}
+																<span class="badge focus-badge">Current</span>
+															{/if}
 															{#if charity.chair}<span class="badge chair">Chair here</span>{/if}
 														</button>
 													</li>
@@ -1098,12 +1229,18 @@
 											type="button"
 											class="tree-parent org"
 											class:on={selectedBoardId === board.id && trusteePick === 'board'}
+											class:focus-org={board.id === focusBoardId}
 											onclick={() => openBoard(board.id)}
 										>
 											<span class="tree-chevron" aria-hidden="true"
 												>{selectedBoardId === board.id ? '▾' : '▸'}</span
 											>
 											<span class="tree-title">{board.name}</span>
+											{#if board.id === focusBoardId}
+												<span class="badge focus-badge">Current</span>
+											{:else if board.id === currentCharityId}
+												<span class="badge focus-badge">Selected</span>
+											{/if}
 											<span class="badge">{board.trustees.length}</span>
 										</button>
 										{#if selectedBoardId === board.id}
@@ -1168,19 +1305,29 @@
 								activeChildId={selectedBoardId}
 								children={selectedTrustee.charities.map((charity) => {
 									const peer = peerById.get(charity.id);
+									const focus = data.focus?.id === charity.id ? data.focus : null;
 									return {
 										id: charity.id,
 										title: charity.name,
 										subtitle: [
 											`#${charity.number}`,
-											peer?.area,
-											peer?.income != null ? money(peer.income) : null
+											peer?.area ?? focus?.area,
+											peer?.income != null
+												? money(peer.income)
+												: focus?.income != null
+													? money(focus.income)
+													: null
 										]
 											.filter(Boolean)
 											.join(' · '),
-										badges: charity.chair
-											? [{ label: 'Chair here', kind: 'chair' as const }]
-											: [],
+										badges: [
+											...(charity.id === focusBoardId
+												? [{ label: 'Current', kind: 'shared' as const }]
+												: []),
+											...(charity.chair
+												? [{ label: 'Chair here', kind: 'chair' as const }]
+												: [])
+										],
 										href: charity.href
 									};
 								})}
@@ -1188,14 +1335,18 @@
 							/>
 						{:else if trusteePick === 'board' && selectedBoard}
 							{@const peer = peerById.get(selectedBoard.id)}
+							{@const focus =
+								data.focus?.id === selectedBoard.id ? data.focus : null}
 							<div class="chart-head">
 								<p class="kicker">Hierarchy chart</p>
 								<h2>Charity → trustees</h2>
 								<p class="muted detail-lede">
 									Board for {selectedBoard.name}. Click a person to see every charity they sit on.
 								</p>
-								{#if peer?.purpose}
-									<p class="muted clamp-purpose">{peer.purpose.slice(0, 160)}</p>
+								{#if peer?.purpose || focus?.description}
+									<p class="muted clamp-purpose"
+										>{(peer?.purpose ?? focus?.description ?? '').slice(0, 160)}</p
+									>
 								{/if}
 							</div>
 							<TrusteeChart
@@ -1204,12 +1355,16 @@
 								rootSubtitle={[
 									`#${selectedBoard.number}`,
 									`${selectedBoard.trustees.length} trustees`,
-									peer?.area,
+									peer?.area ?? focus?.area,
 									peer?.sizeBand
 								]
 									.filter(Boolean)
 									.join(' · ')}
-								rootBadges={[{ label: 'Board', kind: 'default' as const }]}
+								rootBadges={[
+									...(selectedBoard.id === focusBoardId
+										? [{ label: 'Current charity', kind: 'shared' as const }]
+										: [{ label: 'Board', kind: 'default' as const }])
+								]}
 								activeChildId={selectedTrusteeId}
 								children={selectedBoard.trustees.map((person) => {
 									const tid = trusteeIdFromName(person.name);
@@ -1285,6 +1440,7 @@
 		</section>
 	{:else if view === 'compare'}
 		<section class="panel compare">
+			{@render fundingNextStep()}
 			<div class="panel-head">
 				<div>
 					<p class="kicker">Compare</p>
@@ -1421,7 +1577,7 @@
 				</div>
 			{/if}
 		</section>
-	{:else if !data.idle}
+	{:else if view === 'workspace' && (!data.idle || place.enabled)}
 		<section class="workspace">
 			{#if data.focus}
 				<article class="focus">
@@ -1441,6 +1597,9 @@
 						</div>
 					</div>
 					<div class="focus-actions">
+						<button type="button" class="btn secondary" onclick={showTrustees}
+							>View trustees</button
+						>
 						{#if data.focus.href}
 							<a class="btn secondary" href={data.focus.href} target="_blank" rel="noreferrer"
 								>Open profile</a
@@ -1458,14 +1617,27 @@
 				</article>
 			{/if}
 
-			<div class="split">
+			{#if !data.searchError && (data.focus || peers.length)}{@render fundingNextStep()}{/if}
+
+			<div class="split" class:with-place={place.enabled}>
 				<div class="map-col">
 					<div class="col-head">
 						<h2>Map</h2>
-						<p class="muted">
-							{data.mapPoints.filter((p) => p.kind === 'peer').length} on map
-							{#if selected.length}· {selected.length} in compare{/if}
-						</p>
+						<div class="col-head-tools">
+							<p class="muted">
+								{data.mapPoints.filter((p) => p.kind === 'peer').length} on map
+								{#if selected.length}· {selected.length} in compare{/if}
+							</p>
+							<button
+								type="button"
+								class="place-toggle"
+								role="switch"
+								aria-checked={place.enabled}
+								title="Show area context: boundaries, needs and local provision"
+								onclick={() => (place.enabled = !place.enabled)}
+								><i class="place-toggle-dot" aria-hidden="true"></i>Place</button
+							>
+						</div>
 					</div>
 					<div class="map-stage">
 						<PeerMap
@@ -1475,6 +1647,7 @@
 							preferredBasemap={settings.mapBasemap}
 							preferredRegion={settings.defaultMapRegion}
 							onSelect={selectPeer}
+							placeLayers={place.enabled ? place.visibleLayers : []}
 						/>
 					</div>
 
@@ -1514,6 +1687,9 @@
 										>
 									{/if}
 								</div>
+								{#if place.enabled && detailSections.length && placeCharity}
+									<PlaceDetailSections sections={detailSections} charity={placeCharity} />
+								{/if}
 							{:else}
 								<p class="muted">No peers to inspect yet.</p>
 							{/if}
@@ -1529,13 +1705,17 @@
 						</div>
 					</div>
 
-					{#if !peers.length}
+					{#if !sortedPeers.length}
 						<div class="empty">
-							<p>No peers for these filters. Widen radius or income band.</p>
+							<p>
+								{data.idle
+									? 'Matched peers appear here after a search.'
+									: 'No peers for these filters. Widen radius or income band.'}
+							</p>
 						</div>
 					{:else}
 						<ul class="peer-list">
-							{#each peers as peer, i}
+							{#each sortedPeers as peer, i}
 								<li>
 									<article
 										class="peer"
@@ -1661,6 +1841,12 @@
 						</ul>
 					{/if}
 				</div>
+
+				{#if place.enabled}
+					<div class="place-col">
+						<PlacePanel />
+					</div>
+				{/if}
 			</div>
 		</section>
 	{/if}
@@ -1738,12 +1924,31 @@
 
 	.top-nav {
 		display: flex;
+		flex-wrap: wrap;
 		gap: 0.15rem;
 		padding: 0.15rem;
 		background: rgba(15, 118, 110, 0.08);
 		border-radius: var(--radius);
 		border: 1px solid var(--line);
 	}
+	[hidden] { display: none !important; }
+	.workspace-funders { padding: 0 0.5rem; }
+	.funding-next {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		flex-wrap: wrap;
+		gap: 1rem;
+		padding: 1.2rem 1.4rem;
+		border: 1px solid #99d8cc;
+		border-radius: var(--radius-lg);
+		background: linear-gradient(110deg, #e8f6ef, #f5faf5);
+	}
+	.funding-next > div { flex: 1 1 320px; }
+	.funding-next h2 { margin: 0.25rem 0 0.4rem; font-size: 1.5rem; }
+	.funding-next p { margin: 0; }
+	.funding-next .funding-selection { margin-top: 0.6rem; font-size: 0.75rem; color: var(--accent-ink); }
+	.compare > .funding-next { margin-bottom: 1rem; }
 
 	.top-nav .ghost.on {
 		background: var(--surface-strong);
@@ -1920,9 +2125,10 @@
 	.filter-bar {
 		display: grid;
 		grid-template-columns:
-			minmax(8rem, 1.4fr)
 			6.2rem
+			minmax(9rem, 1.5fr)
 			minmax(7.5rem, 9.5rem)
+			minmax(6.8rem, 7.8rem)
 			auto
 			minmax(6.5rem, 7.5rem)
 			auto
@@ -2034,7 +2240,8 @@
 	}
 
 	.filter-bar .radius-input,
-	.filter-bar .income-input {
+	.filter-bar .income-input,
+	.filter-bar .sort-input {
 		width: auto;
 		min-width: 0;
 		max-width: 100%;
@@ -2050,6 +2257,10 @@
 
 	.filter-bar .radius-input {
 		min-width: 4.4rem;
+	}
+
+	.filter-bar .sort-input {
+		min-width: 6.4rem;
 	}
 
 	.search-meta {
@@ -2308,6 +2519,114 @@
 
 	.col-head .muted {
 		margin: 0.2rem 0 0;
+	}
+
+	/* Place (only visible parts: the toggle, and the panel column while Place is on) */
+	.col-head-tools {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: flex-end;
+		gap: 0.35rem 0.6rem;
+	}
+
+	.place-toggle {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.4rem;
+		padding: 0.28rem 0.65rem 0.28rem 0.5rem;
+		border-radius: 999px;
+		border: 1px solid var(--line-strong);
+		background: var(--surface-strong);
+		color: var(--ink-soft);
+		font-size: 0.76rem;
+		font-weight: 650;
+	}
+
+	.place-toggle:hover:not(:disabled) {
+		background: var(--accent-soft);
+		color: var(--accent-ink);
+		border-color: #99f6e4;
+	}
+
+	.place-toggle[aria-checked='true'] {
+		background: var(--accent-soft);
+		color: var(--accent-ink);
+		border-color: #5eead4;
+	}
+
+	.place-toggle-dot {
+		width: 0.5rem;
+		height: 0.5rem;
+		border-radius: 999px;
+		background: var(--line-strong);
+		transition: background 140ms var(--ease);
+	}
+
+	.place-toggle[aria-checked='true'] .place-toggle-dot {
+		background: var(--accent);
+	}
+
+	.place-col {
+		background: linear-gradient(180deg, #f8fcfa 0%, #eef7f3 100%);
+		border: 1px solid var(--line);
+		border-radius: var(--radius-lg);
+		padding: 0.85rem;
+		box-shadow: var(--shadow);
+		min-width: 0;
+	}
+
+	/* Medium screens: Place sits under the peers list, the map spans both rows. The list stops
+	   being sticky so it cannot slide over the panel (it keeps its own scroll). */
+	.split.with-place .map-col {
+		grid-row: span 2;
+	}
+
+	.split.with-place .list-col {
+		position: static;
+	}
+
+	.split.with-place .place-col {
+		grid-column: 2;
+	}
+
+	/* Wide screens: three columns, map | peers | Place. */
+	@media (min-width: 1400px) {
+		.split.with-place {
+			grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.85fr) minmax(0, 0.8fr);
+		}
+
+		.split.with-place .map-col {
+			grid-row: auto;
+		}
+
+		.split.with-place .list-col {
+			position: sticky;
+		}
+
+		.split.with-place .place-col {
+			grid-column: auto;
+			position: sticky;
+			top: 0.65rem;
+			max-height: calc(100vh - 7.5rem);
+			overflow: auto;
+		}
+	}
+
+	/* Small screens: one column, Place right after the map it controls. */
+	@media (max-width: 980px) {
+		.split.with-place .map-col {
+			grid-row: auto;
+		}
+
+		.split.with-place .place-col {
+			grid-column: auto;
+			order: 1;
+		}
+
+		.split.with-place .list-col {
+			order: 2;
+		}
 	}
 
 	.peer-list {
@@ -3090,6 +3409,15 @@
 		color: #92400e;
 	}
 
+	.badge.focus-badge {
+		background: var(--focus-soft, #dbeafe);
+		color: var(--focus, #1d4ed8);
+	}
+
+	.tree-parent.focus-org {
+		box-shadow: inset 3px 0 0 var(--focus, #1d4ed8);
+	}
+
 	.detail-meta {
 		display: flex;
 		flex-wrap: wrap;
@@ -3223,12 +3551,19 @@
 			grid-template-columns: 1fr 1fr;
 		}
 
+		.number-input {
+			grid-column: 1 / -1;
+		}
+
 		.purpose-wrap {
 			grid-column: 1 / -1;
 		}
 
-		.number-input,
-		.postcode-input,
+		.postcode-wrap {
+			grid-column: 1 / -1;
+		}
+
+		.sort-input,
 		.radius-input,
 		.income-input {
 			grid-column: span 1;

@@ -1,0 +1,23 @@
+{
+	"version": 1,
+	"table": "grant_library_4ebbd9925cbdaa59",
+	"observedThrough": "2026-12-04",
+	"sourceUrl": "https://grantnav.threesixtygiving.org/region/London.csv",
+	"rawSha256": "2ae7dd4d93b2ea7cbf0fdad3e47fd21afeed444f32784bbe167d3770a0b92374",
+	"attribution": "Contains data from GrantNav, a 360Giving application, under CC BY-SA 4.0. Original publisher licences and source URLs are retained per award. This regional export is not complete UK coverage.",
+	"statistics": {
+		"downloadedRows": 214859,
+		"invalidNonpositiveOrFutureAward": 1283,
+		"missingIdOrSelfFunding": 55,
+		"duplicateRows": 409,
+		"notOrganisationRecipient": 33364,
+		"conflictingGrantIdsExcluded": 112,
+		"additionalConflictingRows": 22,
+		"awards": 179502,
+		"funders": 266,
+		"recipients": 51702,
+		"firstAward": "1995-04-25",
+		"latestAward": "2026-11-25"
+	},
+	"scope": "All organisation recipients in the supplied London regional export; not limited to the peer-finder cohort. CSV exposes primary recipient/funder fields only."
+}

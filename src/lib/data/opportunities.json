@@ -1,0 +1,658 @@
+[
+  {
+    "id": "tnl-awards-for-all-england",
+    "funderId": "GB-GOR-PB188",
+    "title": "National Lottery Awards for All England",
+    "status": "open",
+    "amount": "£300–£20,000",
+    "eligibility": "Community projects in England, lasting up to two years. Allow 16 weeks for a decision and check the programme's applicant requirements.",
+    "sourceUrl": "https://www.tnlcommunityfund.org.uk/funding/funding-programmes/national-lottery-awards-for-all-england",
+    "reviewedAt": "2026-12-04",
+    "reviewWithinDays": 14,
+    "deadlineAt": null,
+    "sourceSha256": "3c7c96b9c10d038396200e6db0311036a0d07b452986270fb0198c6e1564a312",
+    "funderName": "The National Lottery Community Fund",
+    "conditions": {
+      "amount": {
+        "min": 300,
+        "max": 20000,
+        "basis": "total"
+      },
+      "countries": [
+        "England"
+      ],
+      "allowedExpenses": [
+        "activities"
+      ],
+      "focus": [
+        "community",
+        "youth"
+      ],
+      "leadDays": 112,
+      "leadKind": "decision",
+      "toConfirm": "Check legal structure, community involvement, eligible costs and a project duration of up to two years. Environmental projects have a separate route."
+    }
+  },
+  {
+    "id": "tnl-reaching-communities-england",
+    "funderId": "GB-GOR-PB188",
+    "title": "Reaching Communities England",
+    "status": "open",
+    "amount": "£20,001–£1,000,000 (usual published range)",
+    "eligibility": "Community work in England, with priority for disadvantage and community voice. Projects can last up to five years. Contact the fund before requesting over £500,000.",
+    "sourceUrl": "https://www.tnlcommunityfund.org.uk/funding/funding-programmes/reaching-communities-england",
+    "reviewedAt": "2026-12-04",
+    "reviewWithinDays": 14,
+    "deadlineAt": null,
+    "sourceSha256": "212a25c1bb5e860534aa048fbaf0e6920643af7b66ab9ab818a01bccd37647ee",
+    "funderName": "The National Lottery Community Fund",
+    "conditions": {
+      "amount": {
+        "min": 20001,
+        "basis": "total"
+      },
+      "countries": [
+        "England"
+      ],
+      "focus": [
+        "community",
+        "youth"
+      ],
+      "toConfirm": "Check the funding priorities and project costs. Contact the fund before requesting over £500,000; awards usually range up to £1m."
+    }
+  },
+  {
+    "id": "garfield-weston-regular",
+    "funderId": "GB-CHC-230260",
+    "title": "Garfield Weston Regular Grants",
+    "status": "open",
+    "amount": "Under £100,000",
+    "eligibility": "UK charitable work. Applications accepted throughout the year; take the foundation's eligibility quiz. Grants normally contribute a proportion of costs, not the entire budget.",
+    "sourceUrl": "https://garfieldweston.org/for-grant-applicants/how-to-apply/application-guidelines/",
+    "reviewedAt": "2026-12-04",
+    "reviewWithinDays": 14,
+    "deadlineAt": null,
+    "sourceSha256": "0ef7fc308ad7f14639e50072cb63f808bd2ef5d9fd5bb0c6cc4a1a99ccb3fda9",
+    "funderName": "Garfield Weston Foundation",
+    "conditions": {
+      "amount": {
+        "max": 100000,
+        "maxExclusive": true,
+        "basis": "total"
+      },
+      "countries": [
+        "England",
+        "Scotland",
+        "Wales",
+        "Northern Ireland"
+      ],
+      "allowedExpenses": [
+        "core",
+        "activities",
+        "capital"
+      ],
+      "toConfirm": "Take the eligibility quiz. Confirm the charitable purpose, applicant type and funding contribution; the foundation normally covers part of the costs."
+    }
+  },
+  {
+    "id": "sport-england-movement",
+    "funderId": "GB-COH-RC000766",
+    "title": "Movement Fund",
+    "status": "open",
+    "amount": "£300–£15,000 (grant or crowdfunding pledge)",
+    "eligibility": "Not-for-profit projects increasing physical activity in England. Projects up to 12 months; apply at least 12 weeks before starting. Use the official suitability checker.",
+    "sourceUrl": "https://www.sportengland.org/funding-and-campaigns/our-funding/movement-fund",
+    "reviewedAt": "2026-12-04",
+    "reviewWithinDays": 14,
+    "deadlineAt": null,
+    "sourceSha256": "27d027f7943498e0a1d58623a22a3f47cfa8b3c3a9921944dbc23b1b8690b029",
+    "funderName": "Sport England",
+    "conditions": {
+      "amount": {
+        "min": 300,
+        "max": 15000,
+        "basis": "total"
+      },
+      "countries": [
+        "England"
+      ],
+      "allowedExpenses": [
+        "activities",
+        "capital",
+        "equipment"
+      ],
+      "focus": [
+        "sport"
+      ],
+      "leadDays": 84,
+      "leadKind": "minimum",
+      "toConfirm": "Check applicant eligibility, activity inequalities, project duration (up to 12 months), and whether support would be a grant or a crowdfunding pledge."
+    }
+  },
+  {
+    "id": "paul-hamlyn-youth",
+    "funderId": "GB-CHC-1102927",
+    "title": "Youth Fund",
+    "status": "open",
+    "amount": "£90,000–£150,000 over three years",
+    "eligibility": "Income £100,000–£2m, at least half of work focused on ages 14–25, and a focus on wider systemic change. Ordinary service delivery alone does not qualify. Rolling applications; check all exclusions.",
+    "sourceUrl": "https://www.phf.org.uk/funding/youth-fund",
+    "reviewedAt": "2026-12-04",
+    "reviewWithinDays": 14,
+    "deadlineAt": null,
+    "sourceSha256": "084fd971b0cec5d1a4c3c02f9055ad51228728bad934e11e4299f0464bd90bbe",
+    "funderName": "Paul Hamlyn Foundation",
+    "conditions": {
+      "amount": {
+        "min": 90000,
+        "max": 150000,
+        "basis": "total"
+      },
+      "countries": [
+        "England",
+        "Scotland",
+        "Wales",
+        "Northern Ireland"
+      ],
+      "focus": [
+        "youth",
+        "justice"
+      ],
+      "incomeMin": 100000,
+      "incomeMax": 2000000,
+      "toConfirm": "This is a three-year grant. At least half of your work must focus on ages 14–25 and wider systemic change; ordinary service delivery alone does not qualify."
+    }
+  },
+  {
+    "id": "city-bridge-access-to-justice",
+    "funderId": "GB-CHC-1035628",
+    "title": "Access to Justice",
+    "status": "closed",
+    "amount": "Not accepting applications at last review",
+    "eligibility": "Social welfare advice and systemic change in London. This status covers Access to Justice only; other City Bridge programmes and partner funds have separate application windows.",
+    "sourceUrl": "https://citybridgefoundation.org.uk/funding",
+    "reviewedAt": "2026-12-04",
+    "reviewWithinDays": 14,
+    "deadlineAt": null,
+    "sourceSha256": "ff9a11884cb0fefe7c5732b1688ff9ca7b84b147b5f75684de0d74099fe394bf",
+    "funderName": "City Bridge Foundation",
+    "conditions": {
+      "countries": [
+        "England"
+      ],
+      "focus": [
+        "justice"
+      ],
+      "toConfirm": "This programme is closed at last review. Other City Bridge programmes have separate windows; check London scope and the specific funding route."
+    }
+  },
+  {
+    "id": "clothworkers-open",
+    "funderId": "GB-CHC-274100",
+    "funderName": "The Clothworkers Foundation",
+    "title": "Open Grants Programme",
+    "status": "open",
+    "amount": "Small grants up to £15,000; larger capital grants also available",
+    "eligibility": "UK charities and asset-locked not-for-profits. Capital costs such as buildings, vehicles, equipment or digital infrastructure; not running costs. Turnover below £2m for small grants or £10m for large grants. At least half of beneficiaries must fall within the programme areas.",
+    "sourceUrl": "https://www.clothworkersfoundation.org.uk/apply-for-a-grant",
+    "reviewedAt": "2026-12-04",
+    "reviewWithinDays": 14,
+    "deadlineAt": null,
+    "sourceSha256": "88c4e598d0e7ccc9b5c08c3c01d63174f110dabc0f52def455d6cf45b6aa1143",
+    "conditions": {
+      "countries": [
+        "England",
+        "Scotland",
+        "Wales",
+        "Northern Ireland"
+      ],
+      "allowedExpenses": [
+        "capital",
+        "equipment"
+      ],
+      "excludedExpenses": [
+        "activities",
+        "core"
+      ],
+      "incomeMax": 10000000,
+      "incomeMaxExclusive": true,
+      "smallGrant": {
+        "requestMax": 15000,
+        "incomeMaxExclusive": 2000000
+      },
+      "toConfirm": "At least 50% of beneficiaries must fall within the programme groups. Check asset lock, equipment exclusions, property tenure and prior grants; grants offered in the previous five years exclude applicants."
+    }
+  },
+  {
+    "id": "bbc-core",
+    "funderId": "GB-CHC-802052",
+    "funderName": "BBC Children in Need",
+    "title": "Core Costs",
+    "status": "open",
+    "amount": "£1,000–£40,000 per year, for up to three years",
+    "eligibility": "UK, Isle of Man and Channel Islands. Not-for-profits working with disadvantaged children aged 18 or under; income no more than £1m for core grants. Attend a pre-application session and check regional priorities. Only one grant can be held at a time.",
+    "sourceUrl": "https://www.bbcchildreninneed.co.uk/grants/apply/core-costs/",
+    "reviewedAt": "2026-12-04",
+    "reviewWithinDays": 14,
+    "deadlineAt": null,
+    "sourceSha256": "d0163bc52e1453765024a210665f9d356be65d12f149b67936540e1adc4fdfb2",
+    "conditions": {
+      "amount": {
+        "min": 1000,
+        "max": 40000,
+        "basis": "annual"
+      },
+      "countries": [
+        "England",
+        "Scotland",
+        "Wales",
+        "Northern Ireland"
+      ],
+      "allowedExpenses": [
+        "core"
+      ],
+      "focus": [
+        "youth"
+      ],
+      "incomeMax": 1000000,
+      "toConfirm": "Support disadvantaged people aged 18 or under. Confirm your annual request, pre-application advice, safeguarding, regional priorities and the one-grant-at-a-time rule. Isle of Man and Channel Islands also qualify."
+    }
+  },
+  {
+    "id": "bbc-project",
+    "funderId": "GB-CHC-802052",
+    "funderName": "BBC Children in Need",
+    "title": "Project Costs",
+    "status": "open",
+    "amount": "£1,000–£40,000 per year, for up to three years",
+    "eligibility": "Projects for disadvantaged children and young people aged 18 or under in the UK, Isle of Man or Channel Islands. Pre-application advice is required. Grants over £15,000 a year require regulatory registration; safeguarding and project exclusions apply.",
+    "sourceUrl": "https://www.bbcchildreninneed.co.uk/grants/apply/project-costs-funding-stream/",
+    "reviewedAt": "2026-12-04",
+    "reviewWithinDays": 14,
+    "deadlineAt": null,
+    "sourceSha256": "1e2aef86fd2cc11aae6d40071d8a6d7918b36a0e1e181419b2cbe5bbc58ac1a3",
+    "conditions": {
+      "amount": {
+        "min": 1000,
+        "max": 40000,
+        "basis": "annual"
+      },
+      "countries": [
+        "England",
+        "Scotland",
+        "Wales",
+        "Northern Ireland"
+      ],
+      "allowedExpenses": [
+        "activities"
+      ],
+      "focus": [
+        "youth"
+      ],
+      "toConfirm": "Support disadvantaged people aged 18 or under. Confirm your annual request and attend pre-application advice. Safeguarding applies; requests over £15,000/year require regulatory registration. Isle of Man and Channel Islands also qualify."
+    }
+  },
+  {
+    "id": "heritage-10k-250k",
+    "funderId": "GB-GOR-PC390",
+    "funderName": "The National Lottery Heritage Fund",
+    "title": "National Lottery Heritage Grants £10,000–£250,000",
+    "status": "open",
+    "amount": "£10,000–£250,000",
+    "eligibility": "UK heritage projects lasting up to five years. Not-for-profits, partnerships and some private heritage owners may apply. Projects must address all four investment principles and must not start before a decision. No fixed application deadline.",
+    "sourceUrl": "https://www.heritagefund.org.uk/funding/national-lottery-heritage-grants-10k-250k-0",
+    "reviewedAt": "2026-12-04",
+    "reviewWithinDays": 14,
+    "deadlineAt": null,
+    "sourceSha256": "41016af81e9dc575416bee8a09f2b6cb1af9a7f6e1643301970b4dfc04429afa",
+    "conditions": {
+      "amount": {
+        "min": 10000,
+        "max": 250000,
+        "basis": "total"
+      },
+      "countries": [
+        "England",
+        "Scotland",
+        "Wales",
+        "Northern Ireland"
+      ],
+      "focus": [
+        "heritage"
+      ],
+      "toConfirm": "Show a heritage purpose and address all four investment principles. Check eligible applicant and cost types. Do not start before a decision."
+    }
+  },
+  {
+    "id": "trust-london-disability",
+    "funderId": "GB-CHC-205629",
+    "funderName": "Trust for London",
+    "title": "Disability Justice Fund",
+    "status": "open",
+    "amount": "Usually £30,000–£180,000; development grants £10,000–£35,000",
+    "eligibility": "Deaf and Disabled people-led organisations campaigning for lasting change benefiting Londoners. Ordinary advice, care or service delivery is excluded. DDPO leadership criteria apply; most non-DDPO applications require invitation. Rolling applications through 2027; speak to the team first.",
+    "sourceUrl": "https://trustforlondon.org.uk/funding/social-justice/disability-justice/",
+    "reviewedAt": "2026-12-04",
+    "reviewWithinDays": 14,
+    "deadlineAt": null,
+    "sourceSha256": "9575e59e21791e5e1e3e3cca1120d0d58019958b2ae328e94e459a8e4ef9fc67",
+    "conditions": {
+      "countries": [
+        "England"
+      ],
+      "focus": [
+        "justice"
+      ],
+      "toConfirm": "Check London benefit, DDPO leadership thresholds, campaigning for systemic change, invitation requirements and whether the development or established-organisation route applies."
+    }
+  },
+  {
+    "id": "trust-london-main",
+    "funderId": "GB-CHC-205629",
+    "funderName": "Trust for London",
+    "title": "Economic and social justice funding",
+    "status": "open",
+    "amount": "Amount depends on the proposed work; discuss with the funder",
+    "eligibility": "Work tackling poverty and inequality in London: housing, decent work, social security, the poverty premium or migrant destitution. Must fit a funding priority and impact goal. Rolling expressions of interest; disability and racial justice have separate routes.",
+    "sourceUrl": "https://trustforlondon.org.uk/funding/apply-for-funding/",
+    "reviewedAt": "2026-12-04",
+    "reviewWithinDays": 14,
+    "deadlineAt": null,
+    "sourceSha256": "4127f5a22c5349254bc89657de2419670ce28fb51e6bc27ff74681b5ad8dddb5",
+    "conditions": {
+      "countries": [
+        "England"
+      ],
+      "focus": [
+        "justice"
+      ],
+      "toConfirm": "Work must benefit London and address a listed poverty or inequality priority. Check the impact goal, costs and proposed amount before submitting."
+    }
+  },
+  {
+    "id": "esmee-main",
+    "funderId": "GB-CHC-200051",
+    "funderName": "Esmée Fairbairn Foundation",
+    "title": "Main grants",
+    "status": "open",
+    "amount": "£30,000 minimum; no published maximum",
+    "eligibility": "UK charitable work creating lasting systemic change within the foundation’s priorities for nature, fairness or creative communities. Turnover at least £100,000. Core and project costs can qualify; capital costs and ordinary service delivery alone do not. Rolling expressions of interest.",
+    "sourceUrl": "https://esmeefairbairn.org.uk/apply-for-a-grant/",
+    "reviewedAt": "2026-12-04",
+    "reviewWithinDays": 14,
+    "deadlineAt": null,
+    "sourceSha256": "e60745e83cded8882db44ea4a2e4bd5c3b0cbc81b8e57e02be6d3fd59d7e30df",
+    "conditions": {
+      "amount": {
+        "min": 30000,
+        "basis": "total"
+      },
+      "countries": [
+        "England",
+        "Scotland",
+        "Wales",
+        "Northern Ireland"
+      ],
+      "allowedExpenses": [
+        "core",
+        "activities"
+      ],
+      "excludedExpenses": [
+        "capital"
+      ],
+      "focus": [
+        "environment",
+        "justice"
+      ],
+      "incomeMin": 100000,
+      "toConfirm": "Projects must meet a funding priority and create systemic change. Ordinary service delivery alone does not qualify; check all exclusions before an expression of interest."
+    }
+  },
+  {
+    "id": "wooden-spoon-projects",
+    "funderId": "GB-CHC-326691",
+    "funderName": "Wooden Spoon",
+    "title": "Project grants",
+    "status": "open",
+    "amount": "Project-dependent; discuss with the projects team",
+    "eligibility": "Projects in the UK or Ireland improving life for children and young people facing disability or disadvantage. Read the qualifying criteria, then submit an expression of wish for initial assessment. A published general maximum was not confirmed.",
+    "sourceUrl": "https://woodenspoon.org.uk/apply-for-a-grant/",
+    "reviewedAt": "2026-12-04",
+    "reviewWithinDays": 14,
+    "deadlineAt": null,
+    "sourceSha256": "49d947ef884d17662058183e74040568aedd9a941d6a4f59639c1700641b491f",
+    "conditions": {
+      "countries": [
+        "England",
+        "Scotland",
+        "Wales",
+        "Northern Ireland",
+        "Ireland"
+      ],
+      "focus": [
+        "youth"
+      ],
+      "toConfirm": "Check disadvantage or disability, applicant and project requirements, and the proposed amount with the projects team before an expression of wish."
+    }
+  },
+  {
+    "id": "hedley-projects",
+    "funderId": "GB-CHC-262933",
+    "funderName": "The Hedley Foundation",
+    "title": "Project grants",
+    "status": "open",
+    "amount": "Typically £250–£5,000; occasional larger grants",
+    "eligibility": "UK registered charities with annual income below £1m and measurable beneficiary outcomes. Not for core salaries, construction, general running costs, transport, financial deficits or overseas work. No award from Hedley in the preceding two years.",
+    "sourceUrl": "https://hedleyfoundation.org.uk/apply-now",
+    "reviewedAt": "2026-12-04",
+    "reviewWithinDays": 14,
+    "deadlineAt": null,
+    "sourceSha256": "9cbf0cd526cad32a98ecd4a4776571a9cfa6e6ca3419fd89568cafa9cf09c9bb",
+    "conditions": {
+      "amount": {
+        "min": 250,
+        "max": 5000,
+        "basis": "typical"
+      },
+      "countries": [
+        "England",
+        "Scotland",
+        "Wales",
+        "Northern Ireland"
+      ],
+      "excludedExpenses": [
+        "core",
+        "capital"
+      ],
+      "incomeMax": 1000000,
+      "incomeMaxExclusive": true,
+      "toConfirm": "Larger awards are occasional, not prohibited. Check registered-charity status, measurable outcomes, transport exclusions and no award from Hedley in the last two years."
+    }
+  },
+  {
+    "id": "screwfix-buildings",
+    "funderId": "GB-CHC-1151375",
+    "funderName": "The Screwfix Foundation",
+    "title": "Building improvement grants",
+    "status": "open",
+    "amount": "Up to £5,000 per UK project",
+    "eligibility": "Registered charities or not-for-profits supporting people in need. Building repair, maintenance, improvement or construction; general-public community centres, sports clubs, uniformed groups and schools are excluded. No award in the last two years. Quarterly review; next cut-off 10 February 2027.",
+    "sourceUrl": "https://foundationapplication.screwfix.com/en",
+    "reviewedAt": "2026-12-04",
+    "reviewWithinDays": 14,
+    "deadlineAt": null,
+    "sourceSha256": "2cd3979c2c89542c185c5b77be1ae5b122cb934bf81ed4df491623f18e1b0f87",
+    "conditions": {
+      "amount": {
+        "max": 5000,
+        "basis": "total"
+      },
+      "countries": [
+        "England",
+        "Scotland",
+        "Wales",
+        "Northern Ireland"
+      ],
+      "allowedExpenses": [
+        "capital"
+      ],
+      "excludedExpenses": [
+        "core",
+        "activities"
+      ],
+      "toConfirm": "Check the beneficiary group and exclusions: sports clubs, schools, uniformed groups and general-public community centres do not qualify. No award in the last two years; check the next quarterly cut-off."
+    }
+  },
+  {
+    "id": "yapp-core",
+    "funderId": "GB-CHC-1076803",
+    "funderName": "The Yapp Charitable Trust",
+    "title": "Core funding for small charities",
+    "status": "open",
+    "amount": "Up to £3,000 per year, for up to three years",
+    "eligibility": "England and Wales registered charities with annual expenditure below £50,000, established for at least three years. Existing services for priority groups such as children, older people, disabled people or disadvantaged learners. No new projects or capital costs.",
+    "sourceUrl": "https://yappcharitabletrust.org.uk/how-to-apply/",
+    "reviewedAt": "2026-12-04",
+    "reviewWithinDays": 14,
+    "deadlineAt": null,
+    "sourceSha256": "d9e70d6138fdf98aca081c8b65495e855fbf7e675ede61745eea3dbffb173f4a",
+    "conditions": {
+      "amount": {
+        "max": 3000,
+        "basis": "annual"
+      },
+      "countries": [
+        "England",
+        "Wales"
+      ],
+      "allowedExpenses": [
+        "core"
+      ],
+      "excludedExpenses": [
+        "capital"
+      ],
+      "toConfirm": "Annual expenditure (not income) must be below £50,000. Check three-year operating history, priority groups and existing services; new projects are excluded."
+    }
+  },
+  {
+    "id": "ab-open",
+    "funderId": "GB-CHC-1000147",
+    "funderName": "A B Charitable Trust",
+    "title": "Open Programme",
+    "status": "open",
+    "amount": "Request within the relevant priority-area guidance",
+    "eligibility": "Small and medium charities focused on human rights, access to justice, the criminal legal system, or migrants and refugees. The next published deadline is 29 January 2027; check the applicable priority criteria and closing time before applying.",
+    "sourceUrl": "https://abcharitabletrust.org.uk/apply/",
+    "reviewedAt": "2026-12-04",
+    "reviewWithinDays": 14,
+    "deadlineAt": null,
+    "sourceSha256": "8ce7eb68cce68f1fd6bdf57eeb524ecbc581d3807fb68d4085746b766bf34512",
+    "conditions": {
+      "focus": [
+        "justice"
+      ],
+      "toConfirm": "Check the relevant human-rights priority, eligible applicant size, location, costs and amount. The recorded deadline is 29 January 2027; confirm its closing time."
+    }
+  },
+  {
+    "id": "jlc-open",
+    "funderId": "GB-CHC-237725",
+    "funderName": "John Lyon’s Charity",
+    "title": "Open Programme",
+    "status": "open",
+    "amount": "Typically £10,000–£20,000 a year for new multi-year grantees",
+    "eligibility": "Registered charities benefiting children and young people in the nine eligible north and west London boroughs. Core, salary or project costs. First multi-year grants usually run for up to three years. Stage-one proposals accepted at any time; decisions can take around ten months.",
+    "sourceUrl": "https://www.jlc.london/grants/charities/open-programme/",
+    "reviewedAt": "2026-12-04",
+    "reviewWithinDays": 14,
+    "deadlineAt": null,
+    "sourceSha256": "f47d4bc71f4f84a1b51cc5124cbf727ea6a39a0d89f6dfa4a8f8a95ddacc60b9",
+    "conditions": {
+      "amount": {
+        "min": 10000,
+        "max": 20000,
+        "basis": "typical"
+      },
+      "countries": [
+        "England"
+      ],
+      "allowedExpenses": [
+        "core",
+        "activities"
+      ],
+      "focus": [
+        "youth"
+      ],
+      "leadDays": 300,
+      "leadKind": "decision",
+      "toConfirm": "This indicative range is per year for new multi-year grantees, not a hard limit. Check the nine eligible North and West London boroughs, applicant status, beneficiaries and decision timetable."
+    }
+  },
+  {
+    "id": "jlc-refurbishment",
+    "funderId": "GB-CHC-237725",
+    "funderName": "John Lyon’s Charity",
+    "title": "Refurbishment Fund",
+    "status": "open",
+    "amount": "Small grants up to £10,000; main grants up to £30,000",
+    "eligibility": "Youth delivery spaces in the eligible London boroughs. Only organisations funded by the Open Programme in the past three years or currently funded by JLC. Minimum lease periods and total project-cost limits apply; schools are excluded.",
+    "sourceUrl": "https://www.jlc.london/grants/charities/refurbishment-fund/",
+    "reviewedAt": "2026-12-04",
+    "reviewWithinDays": 14,
+    "deadlineAt": null,
+    "sourceSha256": "0106e3daad9876d123a841c6f39982aecd1153d34fa5736e54a14dd9d53055e5",
+    "conditions": {
+      "amount": {
+        "max": 30000,
+        "basis": "total"
+      },
+      "countries": [
+        "England"
+      ],
+      "allowedExpenses": [
+        "capital"
+      ],
+      "excludedExpenses": [
+        "core",
+        "activities"
+      ],
+      "focus": [
+        "youth"
+      ],
+      "toConfirm": "Requires current JLC funding or Open Programme support in the last three years. Check borough, total project cost, lease length and exclusions; schools cannot apply."
+    }
+  },
+  {
+    "id": "tnl-environment",
+    "funderId": "GB-GOR-PB188",
+    "funderName": "The National Lottery Community Fund",
+    "title": "Awards for All England – Environment",
+    "status": "open",
+    "amount": "£300–£20,000",
+    "eligibility": "Community-led projects in England addressing climate, nature and the environment, including helping people connect with nature locally. Check eligible organisation types and allow 16 weeks for a decision. Organisations already holding an Awards for All grant cannot apply.",
+    "sourceUrl": "https://www.tnlcommunityfund.org.uk/funding/funding-programmes/national-lottery-awards-for-all-england-environment",
+    "reviewedAt": "2026-12-04",
+    "reviewWithinDays": 14,
+    "deadlineAt": null,
+    "sourceSha256": "1b2b88fb0453b086a2ebb7f3bc904ad24b75e0c38bbde473d742ec7e5f2a02e2",
+    "conditions": {
+      "amount": {
+        "min": 300,
+        "max": 20000,
+        "basis": "total"
+      },
+      "countries": [
+        "England"
+      ],
+      "focus": [
+        "environment"
+      ],
+      "allowedExpenses": [
+        "activities"
+      ],
+      "leadDays": 112,
+      "leadKind": "decision",
+      "toConfirm": "Check community involvement and eligible costs. Organisations already holding an Awards for All grant cannot apply."
+    }
+  }
+]

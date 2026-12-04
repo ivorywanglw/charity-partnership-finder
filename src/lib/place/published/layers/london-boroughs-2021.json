@@ -1,0 +1,57 @@
+{
+  "id": "london-boroughs-2021",
+  "title": "London boroughs",
+  "description": "The 33 London local authorities (32 boroughs and the City of London).",
+  "kind": "polygon",
+  "schema": "area-boundaries",
+  "url": "/place/layers/london-boroughs-2021.geojson",
+  "bytes": 130707,
+  "sha256": "910069b3b98c36ca97875b002410b518b920b03bd682dd2b5612be248151b5cf",
+  "feature_count": 33,
+  "public": true,
+  "order": 10,
+  "default_visible": true,
+  "min_zoom": 0,
+  "max_zoom": 11,
+  "modes": [
+    "around",
+    "needs",
+    "expansion"
+  ],
+  "feature_id_property": "code",
+  "label_property": "name",
+  "style": {
+    "color": "#0f766e",
+    "weight": 1.6,
+    "fill_color": "#0f766e",
+    "fill_opacity": 0.05
+  },
+  "legend": [
+    {
+      "label": "London borough boundary",
+      "swatch": "outline",
+      "color": "#0f766e"
+    }
+  ],
+  "constants": {
+    "geography_type": "borough",
+    "boundary_version": "LAD December 2021 BGC"
+  },
+  "provenance": {
+    "source_id": "ons-lad-2021-bgc",
+    "title": "Local Authority Districts (December 2021) Boundaries UK BGC",
+    "publisher": "Office for National Statistics (Open Geography Portal)",
+    "source_url": "https://services1.arcgis.com/ESMARspQHYMw9BZ9/arcgis/rest/services/Local_Authority_Districts_December_2021_UK_BGC_2022/FeatureServer/0",
+    "licence": "OGL-UK-3.0",
+    "licence_url": "https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/",
+    "attribution": "Source: Office for National Statistics licensed under the Open Government Licence v.3.0. Contains OS data © Crown copyright and database right 2021.",
+    "retrieved_at": "2026-12-04",
+    "as_of": "2025-08-11",
+    "period": "Boundaries as at 31 December 2021",
+    "resolution": "borough",
+    "boundary_version": "LAD December 2021 BGC",
+    "method": "Downloaded the London local authority districts (codes E09) from the ONS feature service in British National Grid; simplified shared edges with a 10 m coverage-preserving tolerance in DuckDB spatial so neighbours keep no gaps or overlaps; reprojected to WGS84 and rounded coordinates to 5 decimal places.",
+    "evidence_type": "reference_geography",
+    "suppression": "none: boundaries have no suppressed values"
+  }
+}

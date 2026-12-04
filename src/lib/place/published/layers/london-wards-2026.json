@@ -1,0 +1,58 @@
+{
+  "id": "london-wards-2026",
+  "title": "Wards (May 2026)",
+  "description": "Electoral wards of the 33 London local authorities, as at May 2026.",
+  "kind": "polygon",
+  "schema": "area-boundaries",
+  "url": "/place/layers/london-wards-2026.geojson",
+  "bytes": 628725,
+  "sha256": "140844a1407a4aa87e6d358694ef5a4260d705c77a9e51a48396278390113510",
+  "feature_count": 704,
+  "public": true,
+  "order": 14,
+  "default_visible": false,
+  "min_zoom": 10,
+  "max_zoom": 19,
+  "modes": [
+    "around",
+    "needs",
+    "expansion"
+  ],
+  "feature_id_property": "code",
+  "label_property": "name",
+  "style": {
+    "color": "#b45309",
+    "weight": 1.2,
+    "fill_color": "#d97706",
+    "fill_opacity": 0.03,
+    "dash": "4 3"
+  },
+  "legend": [
+    {
+      "label": "Ward boundary (May 2026)",
+      "swatch": "outline",
+      "color": "#b45309"
+    }
+  ],
+  "constants": {
+    "geography_type": "ward",
+    "boundary_version": "Wards May 2026 BGC"
+  },
+  "provenance": {
+    "source_id": "ons-wd-2026-bgc",
+    "title": "Wards (May 2026) Boundaries UK BGC",
+    "publisher": "Office for National Statistics (Open Geography Portal)",
+    "source_url": "https://services1.arcgis.com/ESMARspQHYMw9BZ9/arcgis/rest/services/WD_MAY_2026_UK_BGC/FeatureServer/0",
+    "licence": "OGL-UK-3.0",
+    "licence_url": "https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/",
+    "attribution": "Source: Office for National Statistics licensed under the Open Government Licence v.3.0. Contains OS data © Crown copyright and database right 2026.",
+    "retrieved_at": "2026-12-04",
+    "as_of": "2026-05",
+    "period": "Ward boundaries as at May 2026",
+    "resolution": "ward",
+    "boundary_version": "Wards May 2026 BGC",
+    "method": "Downloaded the wards of the 33 London local authorities (LAD26CD E09) from the ONS feature service in British National Grid and used them as published (BGC: generalised to 20 m and clipped to the coastline); reprojected to WGS84 (OSGB36 to WGS 84 Helmert, about 2 m); snap-rounded coordinates to 5 decimal places (about 1 m) with no further simplification. London ward codes are identical in May 2024 and May 2026, so May 2024 ward statistics join on code.",
+    "evidence_type": "reference_geography",
+    "suppression": "none: boundaries have no suppressed values"
+  }
+}
