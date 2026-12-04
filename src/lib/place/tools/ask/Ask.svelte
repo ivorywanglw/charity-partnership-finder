@@ -2,11 +2,14 @@
 	/**
 	 * Ask: a one-line question becomes Place filters, shown as removable chips.
 	 * Nothing changes on the map until the user presses "Apply filters".
+	 * Indicator filters are real registry ids; their resolution, period and source come from the registry.
 	 */
 	import { place } from '#lib/place/state.svelte.js';
 	import { modes } from '#lib/place/registry.js';
+	import ProvenanceNote from '#lib/place/ui/ProvenanceNote.svelte';
 	import { chipsFor, removeChip, toParams, useAlternative, type Alternative, type ChipKey } from './parse.js';
 	import { interpret, type Interpretation } from './interpret.js';
+	import { describeIndicator, describeLevels, type IndicatorSummary } from './data.js';
 	import { MODE_LABELS, type ModeId } from './vocabulary.js';
 
 	const inputId = $props.id();
@@ -14,6 +17,7 @@
 	let busy = $state(false);
 	let result = $state<Interpretation | null>(null);
 	let applied = $state(false);
+	let indicatorInfo = $state<IndicatorSummary | null>(null);
 	let request = 0;
 
 	const available = new Set(modes.map((m) => m.id));
@@ -22,6 +26,25 @@
 		return available.has(id) ? label : `${label} (not available yet)`;
 	};
 	const chips = $derived(result ? chipsFor(result.filters, modeLabel) : []);
+	const chosenIndicator = $derived(result?.filters.indicator ?? null);
+	const showsCharities = $derived(result?.filters.assetTypes.includes('charity') ?? false);
+
+	$effect(() => {
+		const id = chosenIndicator;
+		indicatorInfo = null;
+		if (!id) return;
+		let cancelled = false;
+		describeIndicator(id)
+			.then((info) => {
+				if (!cancelled) indicatorInfo = info;
+			})
+			.catch(() => {
+				// The source line is extra context; the chip still works without it.
+			});
+		return () => {
+			cancelled = true;
+		};
+	});
 
 	async function submit(event: SubmitEvent) {
 		event.preventDefault();
@@ -124,6 +147,19 @@
 				</ul>
 			{/if}
 
+			{#if indicatorInfo && indicatorInfo.id === chosenIndicator}
+				<div class="source">
+					<p class="note">
+						{indicatorInfo.label}: {describeLevels(indicatorInfo)} Period: {indicatorInfo.period}.
+					</p>
+					<ProvenanceNote provenance={indicatorInfo.provenance} />
+				</div>
+			{/if}
+
+			{#if showsCharities}
+				<p class="note">Charities are shown at their registered address, not a service location.</p>
+			{/if}
+
 			{#each result.notes as note}
 				<p class="note">{note}</p>
 			{/each}
@@ -191,6 +227,10 @@
 	.fallback {
 		display: block;
 		color: #9a3412;
+	}
+	.source {
+		display: grid;
+		gap: 0.2rem;
 	}
 	.chips,
 	.alts {

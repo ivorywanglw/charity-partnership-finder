@@ -1,13 +1,13 @@
 <script lang="ts">
 	/**
-	 * Explain this area: a short plain-English summary of figures already computed for the
-	 * selected area. Template-based; every number shown comes from `getAreaFigures`.
+	 * Explain this area: a short plain-English summary of published figures for the selected
+	 * area (or its borough summary), its borough and London. Template-based; every number shown
+	 * comes from `getAreaFigures`, which reads the real indicator exports.
 	 */
 	import { place } from '#lib/place/state.svelte.js';
-	import IllustrativeBadge from '#lib/place/ui/IllustrativeBadge.svelte';
 	import ProvenanceNote from '#lib/place/ui/ProvenanceNote.svelte';
-	import { getAreaFigures, type AreaFigures, type Count } from './data.js';
-	import { formatNumber, formatRate, narrate } from './narrate.js';
+	import { getAreaFigures, type AreaFigures, type Count, type Gap, type RateUnit } from './data.js';
+	import { formatNumber, formatRate, GAP_SHORT, narrate } from './narrate.js';
 
 	const hintId = $props.id();
 	let open = $state(false);
@@ -44,10 +44,22 @@
 		};
 	});
 
-	const cell = (c: Count) =>
-		c.numerator === null || c.denominator === null || c.rate === null
+	const subBorough = $derived(figures?.level != null && figures.level !== 'borough');
+	const areaHeading = $derived(
+		figures?.level === 'borough' ? (figures.borough?.name ?? '') : (figures?.requested.name ?? '')
+	);
+
+	const cell = (c: Count | null, unit: RateUnit) =>
+		c === null || c.rate === null
 			? null
-			: { rate: formatRate(c.rate), parts: `${formatNumber(c.numerator)} of ${formatNumber(c.denominator)}` };
+			: {
+					rate: formatRate(c.rate, unit),
+					parts:
+						c.numerator === null || c.denominator === null
+							? 'Counts not published'
+							: `${formatNumber(c.numerator)} of ${formatNumber(c.denominator)}`
+				};
+	const gapLabel = (gap: Gap | null) => (gap ? GAP_SHORT[gap] : null);
 </script>
 
 <div class="explain">
@@ -56,7 +68,7 @@
 		<p class="hint" id={hintId}>Select an area on the map to explain it.</p>
 	{:else if !open}
 		<button type="button" class="secondary" onclick={() => (open = true)}>Explain {area.name}</button>
-		<p class="hint">A short summary of figures already calculated for this area, with their sources.</p>
+		<p class="hint">A short summary of published figures for this area, its borough and London, with their sources.</p>
 	{:else}
 		<div class="head">
 			<div class="view" role="group" aria-label="Show explanation as">
@@ -72,7 +84,6 @@
 			{:else if loading && !story}
 				<p class="hint">Loading figures…</p>
 			{:else if story && figures}
-				{#if figures.illustrative}<p class="badge-row"><IllustrativeBadge /></p>{/if}
 				<p class="intro">{story.intro}</p>
 
 				{#if story.sentences.length && !asTable}
@@ -80,31 +91,48 @@
 						{#each story.sentences as s (s.indicatorId)}
 							<li>
 								<p>{s.text}</p>
+								<p class="period">Period: {s.period}</p>
 								<ProvenanceNote provenance={s.provenance} />
 							</li>
 						{/each}
 					</ul>
-				{:else if story.sentences.length && figures.shownFor}
+				{:else if story.sentences.length && figures.borough}
 					<div class="table-wrap">
 						<table>
-							<caption>Figures for {figures.shownFor.name} and London{figures.illustrative ? ' (illustrative)' : ''}</caption>
+							<caption>
+								Figures for {areaHeading}{subBorough ? `, ${figures.borough.name}` : ''} and London
+							</caption>
 							<thead>
 								<tr>
 									<th scope="col">Indicator</th>
-									<th scope="col">{figures.shownFor.name}</th>
+									<th scope="col">{areaHeading}</th>
+									{#if subBorough}<th scope="col">{figures.borough.name}</th>{/if}
 									<th scope="col">London</th>
 									<th scope="col">Source</th>
 								</tr>
 							</thead>
 							<tbody>
 								{#each figures.figures as f (f.indicatorId)}
-									{@const a = cell(f.area)}
-									{@const l = cell(f.london)}
+									{@const a = cell(f.area, f.unit)}
+									{@const b = cell(f.borough, f.unit)}
+									{@const l = cell(f.london, f.unit)}
 									<tr>
-										<th scope="row">{f.label}<span class="base">of {f.base}</span></th>
+										<th scope="row">
+											{f.label}<span class="base">of {f.base} · {f.period}</span>
+										</th>
 										<td>
-											{#if a}{a.rate}<span class="parts">{a.parts}</span>{:else}<span class="nodata">No data</span>{/if}
+											{#if a}
+												{a.rate}<span class="parts">{a.parts}</span>
+											{:else}
+												<span class="nodata">No data</span>
+												{#if gapLabel(f.areaGap)}<span class="parts">{gapLabel(f.areaGap)}</span>{/if}
+											{/if}
 										</td>
+										{#if subBorough}
+											<td>
+												{#if b}{b.rate}<span class="parts">{b.parts}</span>{:else}<span class="nodata">No data</span>{/if}
+											</td>
+										{/if}
 										<td>
 											{#if l}{l.rate}<span class="parts">{l.parts}</span>{:else}<span class="nodata">No data</span>{/if}
 										</td>
@@ -177,8 +205,9 @@
 		background: var(--accent);
 		color: #fff;
 	}
-	.badge-row {
-		margin: 0 0 0.35rem;
+	.sentences .period {
+		font-size: 0.72rem;
+		color: var(--mute);
 	}
 	.sentences {
 		list-style: none;
