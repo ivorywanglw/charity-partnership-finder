@@ -73,6 +73,74 @@ endorsement, acquaintance or access to funding.
 - Every group has an equivalent table with CSV export (Place interface rule).
 - Empty state: "No suggestions in this group for Tower Hamlets. Try another borough or widen the period."
 
+## Collaborate × Funding
+
+A partnership is often how a charity reaches funding it could not get alone. So the Collaborate tab and the funder module should feed each other: from a suggested partner to funding the pair could apply for together, and from a funding programme to partners who would make the application stronger.
+
+It builds on what the funder module already has: the reviewed programme catalogue with `ProgrammeConditions`, the pass / fail / unknown eligibility checks in `matching.ts`, peer grant evidence (`PeerEvidence`), live discovery, and the `fundingLink` hand-off from the workspace.
+
+### 1. Funding for this partnership (partner → funding)
+
+On each suggestion card, a **Funding together** action opens Funders with the pair as the applicant instead of the single charity.
+
+```
+Funding together: Food For All Africa UK + Money Advice East
+
+Programmes open to partnerships (3)
+  Trust for London · Partnership grants        partnership required
+    ✓ Both work in Tower Hamlets              (declared areas)
+    ✓ Combined purpose: food poverty + debt advice matches "poverty"
+    ✓ Lead applicant income £640k is within the programme band
+    ? Partner must be a registered charity    to confirm
+    Funded 4 similar pairs since 2021 · 360Giving evidence
+
+Funders who already fund one of you (2)
+  City Bridge Foundation · funded Money Advice East 2023
+  → a warm route: a joint bid can build on that existing relationship
+
+Live opportunities mentioning partnership (1)            unreviewed
+```
+
+- **Combined profile**: the matcher runs on the pair as one project. That means the union of purposes and focus areas, the shared operating boroughs, and the lead applicant's income for income bands, with the partner's income listed alongside. Each check says whose data it used.
+- **Lead applicant**: the user chooses which charity leads. Eligibility is re-checked when they switch, because income bands and registration rules apply to the lead.
+- **Partnership requirement** shown as a chip: required, encouraged, allowed, not allowed, or unknown. "Unknown" is the honest default until a programme is reviewed.
+- **Prior funding**: a funder that has already funded one of the two is flagged as a warm route, with the grant as evidence. A funder that has funded both is labelled "funded both of you", and that relationship is documented.
+- **Similar partnerships funded before**: grants in the 360Giving data whose description or recipients show a joint project in the same activity area. These are text matches, so they are labelled inferred with a confidence value.
+
+### 2. Partners for this programme (funding → partner)
+
+On a programme card in Funders, a **Find partners for this** action opens Collaborate filtered to charities that would satisfy what the application is missing:
+
+- the programme requires a partnership, or prefers one;
+- the programme's focus covers an activity the user's charity does not do, but a nearby charity does (a "Same area, different work" match);
+- the programme targets a borough where the user's charity does not operate, but a candidate partner does;
+- the candidate has been funded by this funder before, shown with its evidence.
+
+Each candidate shows which of the programme's checks it would turn from fail or unknown to pass, for example "adds debt advice", "covers Newham", "previous grantee of this funder".
+
+### Rules
+
+- Same principles as the rest of Collaborate: no composite fit score, every claim has a check with a source, and "unknown" is shown rather than guessed.
+- Being "funded by the same funder" never implies access to that funder. The fixed disclaimer covers funding too.
+- Joint funding is advice for a conversation, not an application. Nothing is sent to a funder or to the partner charity.
+- Pairs only at first. Consortia of three or more charities can come later.
+
+### Data additions for funding
+
+1. **Programme partnership fields** in `ProgrammeConditions`: `partnership?: 'required' | 'encouraged' | 'allowed' | 'not-allowed'`, `leadApplicant?` rules (for example "lead must be a registered charity"), and `partnerTypes?`. These are filled during programme review. When a field is missing, the check shows as unknown.
+2. **Pair context in the hand-off**: `FundingContext` gains `partnerIds` (with a lead flag), and `fundingLink` carries them, so `/funders` can rebuild the combined profile. As now, no personal data goes in the URL.
+3. **Joint-grant evidence**: a pipeline step that tags 360Giving grants that look like partnership grants (multiple recipients, or keywords such as "partnership", "consortium", "in partnership with"), with a confidence value. It reads the funder module's D1 grant library and never writes it.
+
+### Sequencing for funding
+
+- After "Funded by the same funders" (Sequencing step 3), because it needs the same grant library merge.
+- Order:
+  1. warm-route flags (funded one of you, funded both);
+  2. the "Funding together" combined profile with lead applicant;
+  3. programme partnership fields as programmes get reviewed;
+  4. "Find partners for this" from Funders;
+  5. joint-grant evidence.
+
 ## Data additions
 
 Place already defines a `service complementarity` relationship type. Two small additions are needed:
@@ -102,6 +170,8 @@ Place already defines a `service complementarity` relationship type. Two small a
 - UI: each group renders its reason chips with the correct status label; the disclaimer is always visible; the shortlist action adds to Compare.
 
 ## Open questions
+
+- Funding: who reviews the programme partnership fields? Should a pair be saved as a named partnership so it can be reused?
 
 - Who owns the complementary activities table, and how is it reviewed?
 - Should a charity be able to opt out of appearing as a suggestion (first-party data phase)?
