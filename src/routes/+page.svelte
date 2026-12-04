@@ -79,18 +79,45 @@
 
 	const filters = $derived(data.filters);
 	const peers = $derived(data.peers ?? []);
-	const comparePeers = $derived(peers.filter((p) => selected.includes(p.id)));
-	const fundersHref = $derived(fundingLink(
-		data.focus,
-		comparePeers.length ? comparePeers : peers,
-		filters.q || data.focus?.description || '',
-		{
-			area: [data.origin?.adminDistrict, filters.postcode].filter(Boolean).join(', '),
-			country: filters.country,
-			returnTo: `${page.url.pathname}${page.url.search}`
+	/** Client reorder so Best match / Nearest / Income apply immediately. */
+	const sortedPeers = $derived.by(() => {
+		const list = [...peers];
+		if (sortQuery === 'distance') {
+			list.sort(
+				(a, b) =>
+					(a.distanceMiles ?? Number.POSITIVE_INFINITY) -
+						(b.distanceMiles ?? Number.POSITIVE_INFINITY) || b.score.total - a.score.total
+			);
+		} else if (sortQuery === 'income') {
+			list.sort((a, b) => {
+				if (a.income == null && b.income == null) return b.score.total - a.score.total;
+				if (a.income == null) return 1;
+				if (b.income == null) return -1;
+				return b.income - a.income || b.score.total - a.score.total;
+			});
+		} else {
+			list.sort((a, b) => b.score.total - a.score.total);
 		}
-	));
-	const activePeer = $derived(peers.find((p) => p.id === activeId) ?? null);
+		return list;
+	});
+	const comparePeers = $derived(
+		selected
+			.map((id) => sortedPeers.find((p) => p.id === id))
+			.filter((p): p is (typeof sortedPeers)[number] => Boolean(p))
+	);
+	const fundersHref = $derived(
+		fundingLink(
+			data.focus,
+			comparePeers.length ? comparePeers : sortedPeers,
+			filters.q || data.focus?.description || '',
+			{
+				area: [data.origin?.adminDistrict, filters.postcode].filter(Boolean).join(', '),
+				country: filters.country,
+				returnTo: `${page.url.pathname}${page.url.search}`
+			}
+		)
+	);
+	const activePeer = $derived(sortedPeers.find((p) => p.id === activeId) ?? null);
 	const mapSpotlight = $derived(
 		activePeer ??
 			(data.focus
@@ -107,11 +134,11 @@
 						website: data.focus.website
 					}
 				: null) ??
-			peers[0] ??
+			sortedPeers[0] ??
 			null
 	);
 	const spotlightIsPeer = $derived(
-		Boolean(mapSpotlight && peers.some((p) => p.id === mapSpotlight.id))
+		Boolean(mapSpotlight && sortedPeers.some((p) => p.id === mapSpotlight.id))
 	);
 	const trusteeGraph = $derived(data.trusteeGraph ?? { trustees: [], boards: [], sharedCount: 0 });
 	const selectedTrustee = $derived(
@@ -456,7 +483,7 @@
 				'website',
 				'profile_url'
 			],
-			...peers.map((p, i) => [
+			...sortedPeers.map((p, i) => [
 				String(i + 1),
 				p.name,
 				p.number,
@@ -523,10 +550,10 @@
 	});
 
 	$effect(() => {
-		const list = peers;
+		const list = sortedPeers;
 		const preferTop = settings.autoOpenTopMatch;
 		activeId = preferTop && list[0] ? list[0].id : null;
-		// Default compare shortlist: top 3 peers from each search
+		// Default compare shortlist: top 3 under the active sort
 		selected = list.slice(0, 3).map((p) => p.id);
 		brief = null;
 		briefError = null;
@@ -734,7 +761,7 @@
 				<select class="sort-input" name="sort" aria-label="Sort by" bind:value={sortQuery}>
 					<option value="match">Best match</option>
 					<option value="distance">Nearest</option>
-					<option value="income">Income</option>
+					<option value="income">Highest income</option>
 				</select>
 				<select class="radius-input" name="radius" aria-label="Miles" bind:value={radiusQuery}>
 					{#each RADIUS_OPTIONS as r}
@@ -767,10 +794,10 @@
 						{#if data.totalCount}· {data.totalCount.toLocaleString('en-GB')} hits{/if}
 						{#if data.elapsedMs}· {data.elapsedMs} ms{/if}
 						{#if data.origin?.adminDistrict}· {data.origin.adminDistrict}{/if}
-						· sorted by {filters.sort === 'distance'
+						· sorted by {sortQuery === 'distance'
 							? 'nearest'
-							: filters.sort === 'income'
-								? 'income'
+							: sortQuery === 'income'
+								? 'highest income'
 								: 'best match'}
 					{:else if locateLabel}
 						Location · {locateLabel}
@@ -1525,13 +1552,13 @@
 						</div>
 					</div>
 
-					{#if !peers.length}
+					{#if !sortedPeers.length}
 						<div class="empty">
 							<p>No peers for these filters. Widen radius or income band.</p>
 						</div>
 					{:else}
 						<ul class="peer-list">
-							{#each peers as peer, i}
+							{#each sortedPeers as peer, i}
 								<li>
 									<article
 										class="peer"
