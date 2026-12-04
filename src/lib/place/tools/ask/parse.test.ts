@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { ASSET_TYPES as REAL_ASSET_TYPES } from '../../real/assets.js';
 import {
 	chipsFor,
 	EMPTY_FILTERS,
@@ -11,19 +12,22 @@ import {
 	useAlternative,
 	validateFilters
 } from './parse.js';
+import { ASSET_TYPES, BOROUGH_ALIASES, INDICATORS, MODE_KEYWORDS, SUBREGIONS } from './vocabulary.js';
 
 describe('parseQuery', () => {
 	it('reads the placeholder example', () => {
 		const r = parseQuery("older people's services near E1 with high deprivation");
 		expect(r.filters).toEqual({
 			mode: 'around',
-			indicator: 'imd_2025',
+			indicator: 'imd25_imd_score',
 			assetTypes: ['service'],
 			radiusKm: null,
 			borough: null,
 			near: 'E1'
 		});
-		expect(r.alternatives).toEqual([{ key: 'indicator', value: 'age_65_plus', label: 'Aged 65 and over' }]);
+		expect(r.alternatives).toEqual([
+			{ key: 'indicator', value: 'census21_age_65_plus', label: 'Residents aged 65 and over' }
+		]);
 	});
 
 	it('is deterministic', () => {
@@ -33,16 +37,61 @@ describe('parseQuery', () => {
 
 	it('takes the first indicator when none is qualified', () => {
 		const r = parseQuery('unpaid carers and disability in Hackney');
-		expect(r.filters.indicator).toBe('unpaid_care');
+		expect(r.filters.indicator).toBe('census21_unpaid_care_20h_plus');
 		expect(r.filters.borough).toBe('E09000012');
 		expect(r.filters.mode).toBe('needs');
-		expect(r.alternatives.map((a) => a.value)).toEqual(['disability']);
+		expect(r.alternatives.map((a) => a.value)).toEqual(['census21_disabled_limited_a_lot']);
 	});
 
 	it('prefers the longest phrase', () => {
-		expect(parseQuery('fuel poverty').filters.indicator).toBe('fuel_poverty');
-		expect(parseQuery('care homes near N1').filters.assetTypes).toEqual(['care_service']);
+		expect(parseQuery('fuel poverty').filters.indicator).toBe('fp24_households_fuel_poor');
+		expect(parseQuery('child poverty').filters.indicator).toBe('dwp_cilif_rel_bhc');
+		expect(parseQuery('poverty').filters.indicator).toBe('imd25_income_score');
+		expect(parseQuery('older people in poverty').filters.indicator).toBe('imd25_idaopi_score');
+		expect(parseQuery('children and young people').filters.indicator).toBe('c21_age_0to17');
+		expect(parseQuery('children in temporary accommodation').filters.indicator).toBe(
+			'mhclg_ta_households_with_children'
+		);
+		expect(parseQuery('care homes near N1').filters.assetTypes).toEqual(['care_home']);
 		expect(parseQuery('support services').filters.assetTypes).toEqual(['service']);
+		expect(parseQuery('youth clubs').filters.assetTypes).toEqual(['youth_centre']);
+	});
+
+	it('maps need words to real registry indicator ids', () => {
+		const cases: [string, string][] = [
+			['elderly residents', 'census21_age_65_plus'],
+			['over 75s', 'c21_age_75plus'],
+			['under 5s', 'c21_age_0to4'],
+			['young people', 'c21_age_16to24'],
+			['bad health', 'census21_bad_health'],
+			['social housing', 'census21_hh_social_rented'],
+			['homelessness', 'mhclg_hl_owed_duty'],
+			['temporary accommodation', 'mhclg_ta_households'],
+			['unemployment', 'census21_unemployed'],
+			['no qualifications', 'census21_no_qualifications'],
+			['limited english', 'census21_cannot_speak_english_well'],
+			['main language is not english', 'c21_mainlang_not_english'],
+			['households without a car', 'census21_hh_no_car'],
+			['crime', 'imd25_crime_score']
+		];
+		for (const [q, id] of cases) expect(parseQuery(q).filters.indicator, q).toBe(id);
+	});
+
+	it('maps place words to the real asset vocabulary', () => {
+		const cases: [string, string][] = [
+			['pharmacies', 'pharmacy'],
+			['dentists', 'dentist'],
+			['GP surgeries', 'gp_practice'],
+			['hospitals', 'hospital_clinic'],
+			['food banks', 'food_bank_social_support'],
+			['parks', 'park_open_space'],
+			['leisure centres', 'sports_facility'],
+			['bus stops', 'transport_stop'],
+			['mosques', 'place_of_worship'],
+			['village halls', 'community_centre'],
+			['charities', 'charity']
+		];
+		for (const [q, id] of cases) expect(parseQuery(q).filters.assetTypes, q).toEqual([id]);
 	});
 
 	it('reads radius in km, miles, metres and words', () => {
@@ -88,7 +137,7 @@ describe('parseQuery', () => {
 		const r = parseQuery('small charities in East London working on loneliness among older people');
 		expect(r.filters.borough).toBeNull();
 		expect(r.filters.assetTypes).toEqual(['charity']);
-		expect(r.filters.indicator).toBe('age_65_plus');
+		expect(r.filters.indicator).toBe('census21_age_65_plus');
 		expect(r.notes.some((n) => n.includes('East London'))).toBe(true);
 	});
 
@@ -105,6 +154,45 @@ describe('parseQuery', () => {
 	});
 });
 
+describe('vocabulary', () => {
+	it('uses only real asset types, plus charities and services', () => {
+		const real = new Set<string>(REAL_ASSET_TYPES);
+		for (const a of ASSET_TYPES) {
+			expect(real.has(a.id) || a.id === 'charity' || a.id === 'service', a.id).toBe(true);
+		}
+		const covered = new Set(ASSET_TYPES.map((a) => a.id));
+		for (const t of REAL_ASSET_TYPES) if (t !== 'other') expect(covered.has(t), t).toBe(true);
+	});
+
+	it('labels charities as registered addresses', () => {
+		const label = ASSET_TYPES.find((a) => a.id === 'charity')?.label ?? '';
+		expect(label.toLowerCase()).toContain('registered address, not a service location');
+	});
+
+	it('has unique ids and never maps one phrase to two values', () => {
+		const ids = INDICATORS.map((i) => i.id);
+		expect(new Set(ids).size).toBe(ids.length);
+		const seen = new Map<string, string>();
+		const lists = [
+			...MODE_KEYWORDS.map((m) => ({ value: `mode:${m.id}`, keywords: m.keywords })),
+			...INDICATORS.map((i) => ({ value: `indicator:${i.id}`, keywords: i.keywords })),
+			...ASSET_TYPES.map((a) => ({ value: `asset:${a.id}`, keywords: a.keywords })),
+			...BOROUGH_ALIASES.map((b) => ({ value: `borough:${b.code}`, keywords: b.keywords })),
+			...SUBREGIONS.map((s) => ({ value: `subregion:${s}`, keywords: [s] }))
+		];
+		for (const { value, keywords } of lists) {
+			for (const k of keywords) {
+				expect(seen.get(k) ?? value, `"${k}"`).toBe(value);
+				seen.set(k, value);
+			}
+		}
+	});
+
+	it('never offers ranks or deciles', () => {
+		for (const i of INDICATORS) expect(i.id).not.toMatch(/_(rank|decile)(_|$)/);
+	});
+});
+
 describe('chips', () => {
 	it('lists one chip per filter and removes them one at a time', () => {
 		const { filters } = parseQuery('libraries and schools within 1 km of N1 in Islington with high unemployment');
@@ -118,6 +206,7 @@ describe('chips', () => {
 			'radiusKm',
 			'borough'
 		]);
+		expect(chips[1].label).toBe('Indicator: Residents aged 16+ who are unemployed');
 		let f = filters;
 		for (const c of chips) f = removeChip(f, c.key);
 		expect(isEmpty(f)).toBe(true);
@@ -126,9 +215,9 @@ describe('chips', () => {
 	it('swaps an alternative and keeps the old value as an alternative', () => {
 		const r = parseQuery("older people's services near E1 with high deprivation");
 		const swapped = useAlternative(r, r.alternatives[0]);
-		expect(swapped.filters.indicator).toBe('age_65_plus');
+		expect(swapped.filters.indicator).toBe('census21_age_65_plus');
 		expect(swapped.alternatives).toEqual([
-			{ key: 'indicator', value: 'imd_2025', label: 'Index of Multiple Deprivation 2025 (composite)' }
+			{ key: 'indicator', value: 'imd25_imd_score', label: 'IoD2025 Index of Multiple Deprivation: score' }
 		]);
 	});
 });
@@ -144,13 +233,18 @@ describe('toParams', () => {
 			near: 'E1'
 		});
 	});
+
+	it('writes registry ids and real asset types', () => {
+		const { filters } = parseQuery('pharmacies near SE15 with high fuel poverty');
+		expect(toParams(filters)).toMatchObject({ indicator: 'fp24_households_fuel_poor', assets: 'pharmacy' });
+	});
 });
 
 describe('validateFilters', () => {
 	it('accepts a well-formed reply and normalises names and postcodes', () => {
 		const v = validateFilters({
 			mode: 'around',
-			indicator: 'age_65_plus',
+			indicator: 'census21_age_65_plus',
 			assetTypes: ['service', 'service', 'library'],
 			radiusKm: 1.609,
 			borough: 'Tower Hamlets',
@@ -161,7 +255,7 @@ describe('validateFilters', () => {
 			ok: true,
 			filters: {
 				mode: 'around',
-				indicator: 'age_65_plus',
+				indicator: 'census21_age_65_plus',
 				assetTypes: ['service', 'library'],
 				radiusKm: 1.6,
 				borough: 'E09000030',
@@ -179,7 +273,10 @@ describe('validateFilters', () => {
 		['an array', []],
 		['unknown mode', { mode: 'ranking' }],
 		['unknown indicator', { indicator: 'unmet_need_score' }],
+		['an old illustrative indicator id', { indicator: 'age_65_plus' }],
+		['a rank indicator', { indicator: 'imd25_imd_rank' }],
 		['unknown asset type', { assetTypes: ['pubs'] }],
+		['an old illustrative asset type', { assetTypes: ['care_service'] }],
 		['assetTypes not a list', { assetTypes: 'library' }],
 		['radius as text', { radiusKm: '2' }],
 		['radius out of range', { radiusKm: 400 }],
@@ -203,7 +300,8 @@ describe('extractJson', () => {
 describe('modelPrompt', () => {
 	it('lists the allowed ids', () => {
 		const p = modelPrompt();
-		expect(p).toContain('age_65_plus');
+		expect(p).toContain('census21_age_65_plus: Residents aged 65 and over');
+		expect(p).toContain('food_bank_social_support');
 		expect(p).toContain('E09000030: Tower Hamlets');
 		expect(p).toContain('ONLY one JSON object');
 	});
