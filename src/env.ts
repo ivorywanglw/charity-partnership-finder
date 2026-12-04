@@ -10,6 +10,7 @@ const optional = (description: string) => ({
 });
 
 export const variables = defineEnvVars({
+	TAVILY_API_KEY: optional('Server-only key for live funding search at app.tavily.com.'),
 	OPENROUTER_API_KEY: optional(
 		"Your project's LLM key: a secret on your project's page in the hack day app."
 	),
