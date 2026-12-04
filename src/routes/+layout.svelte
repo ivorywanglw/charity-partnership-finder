@@ -15,7 +15,10 @@
 
 <div class="shell">
 	<header class="topbar">
-		<a class="brand" href="/">Steward Kit <span>4-in-1 charity toolkit</span></a>
+		<a class="brand" href="/">
+			<span class="brand-name">Steward Kit</span>
+			<span class="brand-tag">Peers · Rules · Safety · Stack</span>
+		</a>
 		<nav aria-label="Modules">
 			{#each links as link}
 				<a
@@ -27,7 +30,11 @@
 			{/each}
 		</nav>
 	</header>
-	{@render children()}
+
+	<main>
+		{@render children()}
+	</main>
+
 	<footer class="site-foot">
 		<p>
 			Hack day demo · public / made-up data only ·
