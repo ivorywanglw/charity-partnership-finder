@@ -1,7 +1,8 @@
 import { expect, test } from '@playwright/test';
 
 const SEARCH = '/?q=youth&postcode=E2+7DG&radius=5&size=any&country=ew&sort=match';
-const boroughPaths = '.leaflet-map-pane .leaflet-placePolygons-pane path';
+// Only the shell's borough layer: other modes (e.g. the Around search radius) also draw in this pane.
+const boroughPaths = '.leaflet-map-pane .leaflet-placePolygons-pane path.place-poly-shell-london-boroughs-2021';
 
 test.describe('Place shell', () => {
 	test('/ loads today\'s workspace: search form, no Place panel', async ({ page }) => {
@@ -57,8 +58,12 @@ test.describe('Place shell', () => {
 		await expect(panel.locator('#place-area-title')).not.toBeEmpty();
 
 		// Table alternative lists the same 33 areas.
-		await panel.getByRole('button', { name: 'Show as table' }).first().click();
-		await expect(panel.getByRole('table').locator('tbody tr')).toHaveCount(33);
+		// Scoped to the borough layer's row: modes publish their own layers (and tables) too.
+		const boroughLayer = panel.locator('li.pp-layer', {
+			has: page.getByRole('checkbox', { name: 'London boroughs' })
+		});
+		await boroughLayer.getByRole('button', { name: 'Show as table' }).click();
+		await expect(boroughLayer.getByRole('table').locator('tbody tr')).toHaveCount(33);
 
 		// Hiding the layer removes it from the map.
 		await panel.getByRole('checkbox', { name: 'London boroughs' }).uncheck();
