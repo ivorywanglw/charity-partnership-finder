@@ -8,7 +8,7 @@ The information exists, but it is scattered across the Charity Commission regist
 
 ## Solution
 
-A new fifth Steward Kit module, **Place** (`05 · Place`), covering all 33 London boroughs. It is a single interactive map with a side panel and three modes, plus a charity detail drawer:
+Place intelligence is added **inside the existing Charity Peer Finder workspace** on `/` (upstream `c7c717e`), not as a separate route. It covers all 33 London boroughs. The existing Leaflet `PeerMap` gains Place layers, and a Place panel sits beside the matched-peers list, with three modes and the existing charity detail views:
 
 - **Around me**: search a postcode or place name and see charities (registered addresses, clearly labelled as such), real service locations from Open Referral UK feeds, and community assets (schools, GP practices, libraries, community centres, places of worship, sports facilities, transport stops) nearby, with filters.
 - **Needs vs provision**: pick a need indicator and see it as a choropleth at its native geographic resolution (LSOA, ward, MSOA or borough), with borough summaries when zoomed out. Compare it with relevant provision at borough level, where provision comes from Open Referral UK services where a borough publishes a feed and from the charities' self-declared areas of operation otherwise.
@@ -25,7 +25,7 @@ No new hosted database. Lookups that depend on user input call public APIs direc
 
 ### Finding my place
 
-1. As a charity manager, I want to open a Place module from the Steward Kit home hub, so that I can find it alongside Peers, Rules, Safety and Stack.
+1. As a charity manager, I want Place layers and a Place panel inside the Peer Finder workspace I already use, so that place context sits next to my peer matches.
 2. As a charity manager, I want to type a postcode or place name and have the map fly there, so that I can start from where my charity works.
 3. As a charity manager, I want location access to be optional and off by default, so that I am not asked for my location just to browse.
 4. As a charity manager, I want the map to show London borough boundaries when zoomed out and LSOA boundaries when zoomed in, so that I see the right level of detail for the zoom.
@@ -178,7 +178,7 @@ No new hosted database. Lookups that depend on user input call public APIs direc
   - get expansion candidates for an indicator and activity.
 
   Both the Place page and, optionally, Peers call this interface. It is pure: data in, results out, and loading is separate.
-- MapLibre GL JS renders the map with the OpenFreeMap Positron basemap, which needs no API key. Cytoscape.js renders the network graph. Both load only on the Place route.
+- The existing **Leaflet** map (`PeerMap`, with its modern/OSM basemaps and region presets) is extended with Place layers: GeoJSON boundaries and choropleths, clustered asset and service points. No MapLibre. Network views reuse the existing `TrusteeChart` pattern; Cytoscape.js is added only if funder networks need it. Place code loads lazily inside the workspace.
 - The LLM layer (phase 5) uses the existing OpenRouter helper. The LLM only translates natural language into the module's structured filters and writes explanations from figures the module returns. It never computes numbers. The translated filters are shown to and editable by the user.
 
 ### Data model (published outputs)
@@ -192,7 +192,7 @@ No new hosted database. Lookups that depend on user input call public APIs direc
   - declared operating areas, including a national flag;
   - provenance fields.
 
-  Its input is the **CharityBase API** (charity profile, finances, geo codes, area of operation, trustees), filtered to charities linked to London. CharityBase needs an API key from charitybase.uk/console/keys. Its data has not been confirmed current (its API code was last updated in 2022): each record keeps CharityBase's own as-of date, and the Charity Commission public extract is the fallback for missing or stale fields. It is the only entry point for organisation data, so it can be swapped for the team's cleaned master list later.
+  Its input is the **OpenCharities** JSON API (opencharities.uk), the same source the workspace already uses (profile, income, lat/lng, trustees), filtered to charities linked to London. CharityBase is a fallback for missing fields, then the Charity Commission public extract. Each record keeps its source and as-of date.
 - **Geographic areas**: GSS code, name, geography type, boundary version and geometry.
 - **Indicator observations**: one record per area, indicator and period, with:
   - numerator, denominator and value;
@@ -268,13 +268,13 @@ No new hosted database. Lookups that depend on user input call public APIs direc
 
 ### Network
 
-- Trustees come from CharityBase (`trustees { id, name, trusteeships, otherCharities }`), which already lists each trustee's other charities. If CharityBase is missing or stale for a charity, the Charity Commission public trustee extract (`trustee_id`, current appointments) fills the gap. The network shows current trustees only, as of the source date. Grants default to the last five years, with an adjustable period.
+- Shared trustees are **already built upstream** (`TrusteeChart`, name-normalised matching from OpenCharities, names displayed). Place does not rebuild them. The spec's concerns (ID-based matching where an ID exists, minimising displayed names) are raised with the team as a separate issue. Grants default to the last five years, with an adjustable period.
 - The drawer shows first- and second-degree connections. Edges carry their status and evidence.
 - Fixed copy states that connections do not imply trust, endorsement, acquaintance or preferential access to funding.
 
 ### Interface
 
-- **Placement**: a new route and a fifth card on the home hub (`05 · Place`). The interface is in English and follows the existing design tokens, light mode only.
+- **Placement**: inside the existing workspace on `/`, as map layers plus a Place panel, following the workspace's current styles and settings. The interface is in English.
 - **Colour**: colourblind-safe sequential palettes for choropleths and a 3×3 bivariate palette, each with a legend.
 - **Charity points**: clustered at low zoom.
 - **Filters**: UK-CAT tag, income band, and national charities (shown or hidden).
@@ -301,7 +301,7 @@ The repository has no tests today, so there is no prior art. Each seam introduce
 
 The plan uses three seams, from highest to lowest:
 
-1. **Place page, end-to-end (Playwright).** A smoke suite opens the Place route and checks the following, against the real built app and committed fixture data:
+1. **Workspace, end-to-end (Playwright).** A smoke suite opens the workspace with Place layers enabled and checks the following, against the real built app and committed fixture data:
    - the map and legend render;
    - each mode switches;
    - clicking an area shows its values and provenance;
