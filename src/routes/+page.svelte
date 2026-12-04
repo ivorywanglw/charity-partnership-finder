@@ -167,16 +167,33 @@
 			);
 		})
 	);
+	const focusBoardId = $derived(data.focus?.id ?? null);
+	/** Selected peer, else search focus charity — shown first in Trustees. */
+	const currentCharityId = $derived(
+		(activeId && trusteeGraph.boards.some((b) => b.id === activeId) ? activeId : null) ??
+			(focusBoardId && trusteeGraph.boards.some((b) => b.id === focusBoardId)
+				? focusBoardId
+				: null)
+	);
 	const filteredBoards = $derived(
-		trusteeGraph.boards.filter((b) => {
-			const q = trusteeQuery.trim().toLowerCase();
-			if (!q) return true;
-			return (
-				b.name.toLowerCase().includes(q) ||
-				b.number.toLowerCase().includes(q) ||
-				b.trustees.some((t) => t.name.toLowerCase().includes(q))
-			);
-		})
+		trusteeGraph.boards
+			.filter((b) => {
+				const q = trusteeQuery.trim().toLowerCase();
+				if (!q) return true;
+				return (
+					b.name.toLowerCase().includes(q) ||
+					b.number.toLowerCase().includes(q) ||
+					b.trustees.some((t) => t.name.toLowerCase().includes(q))
+				);
+			})
+			.sort((a, b) => {
+				const aCur = a.id === currentCharityId || a.id === focusBoardId ? 0 : 1;
+				const bCur = b.id === currentCharityId || b.id === focusBoardId ? 0 : 1;
+				if (aCur !== bCur) return aCur - bCur;
+				if (a.id === focusBoardId) return -1;
+				if (b.id === focusBoardId) return 1;
+				return 0;
+			})
 	);
 	const peerById = $derived(new Map(peers.map((p) => [p.id, p])));
 	const purposeSuggestions = $derived(filterPurposeSuggestions(purposeQuery, 8));
@@ -353,6 +370,16 @@
 		lookupBoard = null;
 		trusteePick = 'board';
 		view = 'trustees';
+	}
+
+	/** Open Trustees on the current search/selected charity so it appears immediately. */
+	function showTrustees() {
+		view = 'trustees';
+		if (!currentCharityId) return;
+		selectedBoardId = currentCharityId;
+		lookupBoard = null;
+		trusteePick = 'board';
+		trusteeMode = 'charities';
 	}
 
 	function selectPeer(id: string) {
@@ -589,7 +616,7 @@
 				type="button"
 				class="ghost"
 				class:on={view === 'trustees'}
-				onclick={() => (view = 'trustees')}
+				onclick={showTrustees}
 				>Trustees{trusteeGraph.sharedCount ? ` · ${trusteeGraph.sharedCount}` : ''}</button
 			>
 			<button
@@ -1034,9 +1061,12 @@
 				<p class="error banner" role="alert">{trusteeLookupError}</p>
 			{/if}
 
-			{#if !trusteeGraph.trustees.length && !lookupBoard}
+			{#if !trusteeGraph.boards.length && !lookupBoard}
 				<div class="empty">
-					<p>Run a search with a charity number to load boards and build the hierarchy.</p>
+					<p>
+						Search with a charity number (or select a peer) so the current charity and its board
+						appear here.
+					</p>
 					<button type="button" class="secondary" onclick={() => (view = 'workspace')}
 						>Back to workspace</button
 					>
@@ -1102,6 +1132,9 @@
 														>
 															<span class="tree-title">{charity.name}</span>
 															<span class="muted">#{charity.number}</span>
+															{#if charity.id === focusBoardId}
+																<span class="badge focus-badge">Current</span>
+															{/if}
 															{#if charity.chair}<span class="badge chair">Chair here</span>{/if}
 														</button>
 													</li>
@@ -1121,12 +1154,18 @@
 											type="button"
 											class="tree-parent org"
 											class:on={selectedBoardId === board.id && trusteePick === 'board'}
+											class:focus-org={board.id === focusBoardId}
 											onclick={() => openBoard(board.id)}
 										>
 											<span class="tree-chevron" aria-hidden="true"
 												>{selectedBoardId === board.id ? '▾' : '▸'}</span
 											>
 											<span class="tree-title">{board.name}</span>
+											{#if board.id === focusBoardId}
+												<span class="badge focus-badge">Current</span>
+											{:else if board.id === currentCharityId}
+												<span class="badge focus-badge">Selected</span>
+											{/if}
 											<span class="badge">{board.trustees.length}</span>
 										</button>
 										{#if selectedBoardId === board.id}
@@ -1191,19 +1230,29 @@
 								activeChildId={selectedBoardId}
 								children={selectedTrustee.charities.map((charity) => {
 									const peer = peerById.get(charity.id);
+									const focus = data.focus?.id === charity.id ? data.focus : null;
 									return {
 										id: charity.id,
 										title: charity.name,
 										subtitle: [
 											`#${charity.number}`,
-											peer?.area,
-											peer?.income != null ? money(peer.income) : null
+											peer?.area ?? focus?.area,
+											peer?.income != null
+												? money(peer.income)
+												: focus?.income != null
+													? money(focus.income)
+													: null
 										]
 											.filter(Boolean)
 											.join(' · '),
-										badges: charity.chair
-											? [{ label: 'Chair here', kind: 'chair' as const }]
-											: [],
+										badges: [
+											...(charity.id === focusBoardId
+												? [{ label: 'Current', kind: 'shared' as const }]
+												: []),
+											...(charity.chair
+												? [{ label: 'Chair here', kind: 'chair' as const }]
+												: [])
+										],
 										href: charity.href
 									};
 								})}
@@ -1211,14 +1260,18 @@
 							/>
 						{:else if trusteePick === 'board' && selectedBoard}
 							{@const peer = peerById.get(selectedBoard.id)}
+							{@const focus =
+								data.focus?.id === selectedBoard.id ? data.focus : null}
 							<div class="chart-head">
 								<p class="kicker">Hierarchy chart</p>
 								<h2>Charity → trustees</h2>
 								<p class="muted detail-lede">
 									Board for {selectedBoard.name}. Click a person to see every charity they sit on.
 								</p>
-								{#if peer?.purpose}
-									<p class="muted clamp-purpose">{peer.purpose.slice(0, 160)}</p>
+								{#if peer?.purpose || focus?.description}
+									<p class="muted clamp-purpose"
+										>{(peer?.purpose ?? focus?.description ?? '').slice(0, 160)}</p
+									>
 								{/if}
 							</div>
 							<TrusteeChart
@@ -1227,12 +1280,16 @@
 								rootSubtitle={[
 									`#${selectedBoard.number}`,
 									`${selectedBoard.trustees.length} trustees`,
-									peer?.area,
+									peer?.area ?? focus?.area,
 									peer?.sizeBand
 								]
 									.filter(Boolean)
 									.join(' · ')}
-								rootBadges={[{ label: 'Board', kind: 'default' as const }]}
+								rootBadges={[
+									...(selectedBoard.id === focusBoardId
+										? [{ label: 'Current charity', kind: 'shared' as const }]
+										: [{ label: 'Board', kind: 'default' as const }])
+								]}
 								activeChildId={selectedTrusteeId}
 								children={selectedBoard.trustees.map((person) => {
 									const tid = trusteeIdFromName(person.name);
@@ -1464,6 +1521,9 @@
 						</div>
 					</div>
 					<div class="focus-actions">
+						<button type="button" class="btn secondary" onclick={showTrustees}
+							>View trustees</button
+						>
 						{#if data.focus.href}
 							<a class="btn secondary" href={data.focus.href} target="_blank" rel="noreferrer"
 								>Open profile</a
@@ -3128,6 +3188,15 @@
 	.badge.shared {
 		background: #fef3c7;
 		color: #92400e;
+	}
+
+	.badge.focus-badge {
+		background: var(--focus-soft, #dbeafe);
+		color: var(--focus, #1d4ed8);
+	}
+
+	.tree-parent.focus-org {
+		box-shadow: inset 3px 0 0 var(--focus, #1d4ed8);
 	}
 
 	.detail-meta {

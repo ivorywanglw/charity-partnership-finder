@@ -705,7 +705,9 @@ export async function findPeers(input: PeerSearchInput): Promise<{
 			trustees: peer.trustees ?? []
 		});
 	}
-	const trusteeGraph = buildTrusteeGraph(boards);
+	const trusteeGraph = buildTrusteeGraph(boards, {
+		keepBoardIds: focusResolved ? [focusResolved.id] : []
+	});
 
 	return {
 		focus: focusResolved,

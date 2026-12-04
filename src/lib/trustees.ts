@@ -52,8 +52,12 @@ export function parseTrustees(
 		.filter((t) => t.name);
 }
 
-export function buildTrusteeGraph(boards: CharityBoard[]): TrusteeGraph {
+export function buildTrusteeGraph(
+	boards: CharityBoard[],
+	opts?: { keepBoardIds?: string[] }
+): TrusteeGraph {
 	const byId = new Map<string, TrusteeNode>();
+	const keepBoardIds = new Set(opts?.keepBoardIds ?? []);
 
 	for (const board of boards) {
 		for (const person of board.trustees) {
@@ -90,7 +94,7 @@ export function buildTrusteeGraph(boards: CharityBoard[]): TrusteeGraph {
 
 	return {
 		trustees,
-		boards: boards.filter((b) => b.trustees.length > 0),
+		boards: boards.filter((b) => b.trustees.length > 0 || keepBoardIds.has(b.id)),
 		sharedCount
 	};
 }
