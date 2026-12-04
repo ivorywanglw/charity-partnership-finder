@@ -17,3 +17,7 @@ vite.config.ts.timestamp-*
 /reports/
 __pycache__/
 *.pyc
+
+# Playwright output
+/test-results/
+/playwright-report/
