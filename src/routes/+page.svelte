@@ -33,6 +33,9 @@
 	let purposeSuggestOpen = $state(false);
 	let purposeHighlight = $state(-1);
 	let postcodeQuery = $state('');
+	let sortQuery = $state<'match' | 'distance' | 'income'>('match');
+	let radiusQuery = $state(DEFAULT_SETTINGS.defaultRadius);
+	let incomeQuery = $state(DEFAULT_SETTINGS.defaultIncomePreset);
 	let locating = $state(false);
 	let locateError = $state<string | null>(null);
 	let locateLabel = $state<string | null>(null);
@@ -148,6 +151,9 @@
 		trusteeMode = loaded.defaultTrusteeMode;
 		purposeQuery = filters.q ?? '';
 		postcodeQuery = filters.postcode || loaded.orgPostcode || '';
+		sortQuery = (filters.sort as typeof sortQuery) || loaded.defaultSort;
+		radiusQuery = filters.radius ?? loaded.defaultRadius;
+		incomeQuery = filters.incomePreset || loaded.defaultIncomePreset;
 		if (!filters.postcode) {
 			void useCurrentLocation({ silent: true, persist: !loaded.orgPostcode });
 		}
@@ -155,10 +161,10 @@
 
 	$effect(() => {
 		purposeQuery = filters.q ?? '';
-	});
-
-	$effect(() => {
 		if (filters.postcode) postcodeQuery = filters.postcode;
+		sortQuery = (filters.sort as typeof sortQuery) || settings.defaultSort;
+		radiusQuery = filters.radius ?? settings.defaultRadius;
+		incomeQuery = filters.incomePreset || settings.defaultIncomePreset;
 	});
 
 	async function useCurrentLocation(opts?: { silent?: boolean; persist?: boolean }) {
@@ -622,7 +628,6 @@
 			<input type="hidden" name="limit" value={settings.peerResultLimit} />
 			{#if !filtersOpen}
 				<input type="hidden" name="country" value={filters.country ?? settings.defaultCountry} />
-				<input type="hidden" name="sort" value={filters.sort ?? settings.defaultSort} />
 				{#if (data.idle ? settings.defaultRegisteredAfter : filters.registeredAfter) }
 					<input
 						type="hidden"
@@ -642,13 +647,20 @@
 			{/if}
 
 			<div class="filter-bar">
+				<input
+					class="number-input"
+					name="number"
+					value={filters.number || (data.idle ? settings.orgNumber : '')}
+					placeholder="Charity no."
+					aria-label="Charity number"
+				/>
 				<div class="purpose-wrap">
 					<input
 						class="purpose-input"
 						name="q"
 						bind:value={purposeQuery}
-						placeholder="Purpose — e.g. refugees, food poverty"
-						aria-label="Purpose"
+						placeholder="Search purpose — e.g. refugees, food poverty"
+						aria-label="Purpose search"
 						role="combobox"
 						aria-autocomplete="list"
 						aria-expanded={purposeSuggestOpen && purposeSuggestions.length > 0}
@@ -688,13 +700,6 @@
 						</ul>
 					{/if}
 				</div>
-				<input
-					class="number-input"
-					name="number"
-					value={filters.number || (data.idle ? settings.orgNumber : '')}
-					placeholder="Charity no."
-					aria-label="Charity number"
-				/>
 				<div class="postcode-wrap">
 					<input
 						class="postcode-input"
@@ -714,25 +719,19 @@
 						{locating ? '…' : 'Near me'}
 					</button>
 				</div>
-				<select
-					class="radius-input"
-					name="radius"
-					aria-label="Radius"
-				>
+				<select class="sort-input" name="sort" aria-label="Sort by" bind:value={sortQuery}>
+					<option value="match">Best match</option>
+					<option value="distance">Nearest</option>
+					<option value="income">Income</option>
+				</select>
+				<select class="radius-input" name="radius" aria-label="Miles" bind:value={radiusQuery}>
 					{#each RADIUS_OPTIONS as r}
-						<option value={r} selected={(filters.radius ?? settings.defaultRadius) === r}
-							>{r} mi</option
-						>
+						<option value={r}>{r} mi</option>
 					{/each}
 				</select>
-				<select class="income-input" name="size" aria-label="Income">
+				<select class="income-input" name="size" aria-label="Amount" bind:value={incomeQuery}>
 					{#each INCOME_PRESETS as preset}
-						<option
-							value={preset.id}
-							selected={(data.idle
-								? settings.defaultIncomePreset
-								: filters.incomePreset) === preset.id}>{preset.label}</option
-						>
+						<option value={preset.id}>{preset.label}</option>
 					{/each}
 				</select>
 				<button class="accent search-btn" disabled={busy}
@@ -756,6 +755,11 @@
 						{#if data.totalCount}· {data.totalCount.toLocaleString('en-GB')} hits{/if}
 						{#if data.elapsedMs}· {data.elapsedMs} ms{/if}
 						{#if data.origin?.adminDistrict}· {data.origin.adminDistrict}{/if}
+						· sorted by {filters.sort === 'distance'
+							? 'nearest'
+							: filters.sort === 'income'
+								? 'income'
+								: 'best match'}
 					{:else if locateLabel}
 						Location · {locateLabel}
 					{/if}
@@ -784,26 +788,6 @@
 								value="ni"
 								selected={(filters.country ?? settings.defaultCountry) === 'ni'}
 								>Northern Ireland</option
-							>
-						</select>
-					</label>
-					<label class="field"
-						>Sort
-						<select name="sort">
-							<option
-								value="match"
-								selected={(filters.sort ?? settings.defaultSort) === 'match'}
-								>Best match</option
-							>
-							<option
-								value="distance"
-								selected={(filters.sort ?? settings.defaultSort) === 'distance'}
-								>Nearest</option
-							>
-							<option
-								value="income"
-								selected={(filters.sort ?? settings.defaultSort) === 'income'}
-								>Income</option
 							>
 						</select>
 					</label>
@@ -1920,9 +1904,10 @@
 	.filter-bar {
 		display: grid;
 		grid-template-columns:
-			minmax(8rem, 1.4fr)
 			6.2rem
+			minmax(9rem, 1.5fr)
 			minmax(7.5rem, 9.5rem)
+			minmax(6.8rem, 7.8rem)
 			auto
 			minmax(6.5rem, 7.5rem)
 			auto
@@ -2034,7 +2019,8 @@
 	}
 
 	.filter-bar .radius-input,
-	.filter-bar .income-input {
+	.filter-bar .income-input,
+	.filter-bar .sort-input {
 		width: auto;
 		min-width: 0;
 		max-width: 100%;
@@ -2050,6 +2036,10 @@
 
 	.filter-bar .radius-input {
 		min-width: 4.4rem;
+	}
+
+	.filter-bar .sort-input {
+		min-width: 6.4rem;
 	}
 
 	.search-meta {
@@ -3223,12 +3213,19 @@
 			grid-template-columns: 1fr 1fr;
 		}
 
+		.number-input {
+			grid-column: 1 / -1;
+		}
+
 		.purpose-wrap {
 			grid-column: 1 / -1;
 		}
 
-		.number-input,
-		.postcode-input,
+		.postcode-wrap {
+			grid-column: 1 / -1;
+		}
+
+		.sort-input,
 		.radius-input,
 		.income-input {
 			grid-column: span 1;
