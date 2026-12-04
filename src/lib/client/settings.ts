@@ -47,7 +47,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
 	autoOpenTopMatch: true,
 	compareLimit: 3, // default compare shortlist size
 	peerResultLimit: 20,
-	defaultTrusteeMode: 'people',
+	defaultTrusteeMode: 'charities',
 	orgName: '',
 	orgNumber: '',
 	orgEmail: '',

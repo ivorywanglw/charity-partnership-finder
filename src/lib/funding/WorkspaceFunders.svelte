@@ -1,15 +1,19 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
 	import FunderPlanner from './FunderPlanner.svelte';
+	import FundingTogether from '../collaborate/FundingTogether.svelte';
+	import type { PairMember } from '../collaborate/funding.ts';
 	import { plannerProjectKey, type PlannerData } from './planner.ts';
 	let {
 		href,
 		active,
-		onChangePeers
+		onChangePeers,
+		partners = []
 	}: {
 		href: string;
 		active: boolean;
 		onChangePeers: () => void;
+		partners?: PairMember[];
 	} = $props();
 	let data = $state<PlannerData | null>(null);
 	let loadedHref = $state('');
@@ -60,6 +64,7 @@
 {#if data}
 	<!-- Keep the form mounted while peer evidence updates; hide stale context until it arrives. -->
 	<div hidden={loadedHref !== href}>
+		<FundingTogether {data} {partners} onPickPartners={onChangePeers} />
 		{#key plannerProjectKey(data.context)}
 			<FunderPlanner {data} {onChangePeers} />
 		{/key}
