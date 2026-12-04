@@ -19,7 +19,7 @@ Every layer shows where its data came from, when, at what resolution, under what
 
 Later phases add a natural-language query and "explain this area" layer that only narrates numbers the pipeline already computed, and first-party data: charities claim their profile through a magic link, correct their operating areas, state resources offered and needed, confirm or reject inferred relationships, and consent to introductions.
 
-All data is produced by a reproducible, offline pipeline whose outputs are committed as static files, so the app keeps running on the existing Cloudflare Workers setup with no new database.
+All data is produced by a reproducible pipeline into PostgreSQL + PostGIS; heavy map layers are exported from it as static files, and the Worker queries PostGIS through Hyperdrive for interactive questions.
 
 ## User Stories
 
@@ -162,9 +162,10 @@ All data is produced by a reproducible, offline pipeline whose outputs are commi
 
 ### Architecture
 
-- Public data is produced offline by a Python pipeline (uv-managed, DuckDB/Polars for processing, GeoPandas/mapshaper for geometry, Pandera for validation) that lives in the repository. Raw downloads are gitignored. Outputs are committed as static GeoJSON/JSON under the app's static assets and served by the existing Cloudflare Worker. No PostGIS and no new database for public data.
-- Spatial work (point-in-polygon, aggregation to borough, service-area intersection) is done in the pipeline, not in the browser or the Worker.
-- The pipeline separates computation from export. London exports GeoJSON. England-wide scale would switch the export step to PMTiles on R2 without changing the analysis.
+- Public data is produced by a Python pipeline (uv-managed, DuckDB/Polars for processing, GeoPandas for geometry, Pandera for validation) that lives in the repository and loads into **PostgreSQL + PostGIS**, the integration store for organisations, geographies, observations, assets, services, grants and relationships. Raw downloads are gitignored.
+- Spatial work (point-in-polygon, aggregation to borough, service-area intersection, proximity) runs as PostGIS SQL, not in the browser or the Worker.
+- The Worker reads PostGIS through Cloudflare Hyperdrive. Large map layers (boundaries, choropleths, points) are still exported from PostGIS as static GeoJSON so the map loads fast; queries that depend on user input go to the database. Open question: hosting provider for Postgres (e.g. Neon or Supabase) and who holds its credentials.
+- The pipeline separates computation from export, so London GeoJSON can later become PMTiles without changing the analysis.
 - D1 is used only for first-party data (phase 6), with an audit trail on every write. Magic-link sign-in uses the existing EMAIL binding.
 - A new place-data module provides a single query interface over the published data, and it works in both the browser and the Worker. Operations it exposes:
   - list areas at a resolution;
@@ -201,14 +202,19 @@ All data is produced by a reproducible, offline pipeline whose outputs are commi
   Indicator metadata records the source, method, licence and the relevant UK-CAT tags.
 - **Need ↔ activity mapping**: a small, human-authored table linking each need indicator to the UK-CAT tags that count as relevant provision. It is published and shown in the UI.
 - **Services** (Open Referral UK): service, provider, matched organisation identifier with match method and confidence, eligibility, locations, service areas, source feed and retrieval date.
-- **Community assets**: asset type, location, operator where known, source, and licence. Sources are DfE GIAS, NHS ODS, OpenStreetMap (libraries, community centres, places of worship, public spaces), Sport England Active Places and NaPTAN.
+- **Community assets**: asset type, location, operator where known, source, and licence. **Overture Maps Places (GeoParquet) is the primary source**; OpenStreetMap supplements it (libraries, community centres, places of worship, public spaces), deduplicated against Overture by proximity and name with match confidence kept. Also NHS ODS, DfE GIAS, Sport England Active Places, Keep It in the Community (community-owned assets), and NaPTAN.
+- **Registered care services**: Care Quality Commission locations as a service-provision layer.
 - **Borough provision**: per borough, indicator and activity: relevant provision count, the provision source used (Open Referral UK or declared area of operation), and whether national charities are excluded.
 - **Relationships**: source, target, type (shared trustees, grant award, common funder, service complementarity), weight (shared-trustee count; grant count, total amount and year range), status (documented, calculated or inferred), and evidence references. Shared-trustee edges are computed from Charity Commission `trustee_id` and are published as counts only. No trustee names or IDs leave the pipeline.
 - **Grants**: from 360Giving, restricted to recipients matched to London organisations by charity number, deduplicated by grant identifier before any totals.
 
 ### Need indicators
 
-- Census 2021 at LSOA:
+- Population base: **GeoDS Unified UK Census** (harmonised variables, CSV/Parquet), restricted to London output geographies. Where it lacks a needed variable, fall back to the Nomis Census 2021 tables below. ONS Explore Local Statistics adds updated local context.
+- DfE Explore Education Statistics (SEND, attendance, disadvantage), Nomis labour market, and the Community and Engagement Survey (loneliness, belonging, volunteering; survey estimates at their published geography).
+- Local Joint Strategic Needs Assessments for the London boroughs, held as cited documents, not numeric layers.
+- Supplementary, clearly labelled composites: Community Needs Index, Social Capital Score, AHAH, alongside IMD.
+- Census 2021 at LSOA (fallback set):
   - TS007 aged 65+
   - TS037 bad or very bad health
   - TS038 disability
@@ -241,12 +247,24 @@ All data is produced by a reproducible, offline pipeline whose outputs are commi
   4. service-area polygons;
   5. evidence of service complementarity.
 - Services are linked to charities by organisation identifier where present. Name-only matches carry a confidence value and are never silently merged.
-- How heavily each borough relies on Open Referral UK depends on a feed inventory that is still running: which London boroughs have live feeds, how many services they hold, whether organisation identifiers are present, and their licences. The coverage table and the per-borough provision source will be filled in from that inventory.
+- Feed inventory (2026-12-04): **no London borough, GLA or London NHS body publishes a live open ORUK feed (0 of 33).** The only live ORUK feed with London content is London Sport's Open Sessions (HSDS-UK 3.0, CC BY 4.0, about 543 London physical-activity sessions, no organisation identifiers, organisation ids regenerated on every request, unreliable `total_items` and dates). Connected Kingston and Hounslow Connect publish open service directories in their own JSON format.
+- Decision: the ORUK service schema is the **internal format** for all service data. Open Sessions, Connected Kingston, Hounslow Connect and CQC registered locations are normalised into it. Links to charities are name/website matches with stored confidence, never identifier matches. Borough provision uses directory services for Kingston and Hounslow and falls back to declared areas of operation elsewhere.
+
+### Development database
+
+- Local development uses PostgreSQL 18 + PostGIS 3.7 on the contributor machine (Homebrew service). A `place_template` database has PostGIS enabled; the integration database is `place`. Each parallel worktree creates its own database from the template and drops it after integration. The pipeline reads the connection from an environment variable.
+- Hosted Postgres (for example Neon or Supabase) and the Hyperdrive binding come later; creating the Hyperdrive configuration needs someone with Cloudflare account access. Until then the Worker serves static exports, and interactive query endpoints run against the local database in development.
 
 ### Expansion candidates
 
 - A bivariate 3×3 classification of need (chosen indicator) against relevant provision (chosen activity) per borough, with a matching scatter plot. Class breaks are tertiles across London, stated in the legend.
 - There is no composite score, weighting or ranking. Each candidate lists its raw values and sources, and is worded as "worth investigating further".
+
+### Social capital and funding context
+
+- NAVCA local infrastructure members for London (e.g. borough CVSs) and local VCSE directories, as network hubs on the map and in the network.
+- UK Community Foundations (London's community foundations) as local funders.
+- Government Find a Grant and community foundation programmes as **current funding opportunities**, a separate entity from historical 360Giving grants, with status and deadline re-verified on every refresh.
 
 ### Network
 
@@ -324,9 +342,9 @@ The existing type check (`pnpm check`) stays required. The Vitest and Playwright
 - Composite partnership scores, rankings, predictive impact modelling or any claim that a statistical pattern establishes unmet need.
 - Displaying, searching or profiling individual trustees, and Companies House director data.
 - Changes to the Peers module's matching logic or files.
-- PostGIS, dbt, Splink or any hosted database for public data.
+- dbt and Splink.
+- Scotland, Wales and Northern Ireland sources (OSCR, CCNI, SCVO, WCVA, NICVA, devolved statistics portals and household surveys), since the pilot is London only.
 - Automated grant applications and automated partnership outreach. Introductions in phase 6 are consent-based and initiated by a person.
-- Current funding opportunities (Find a Grant, lottery programmes) as a separate entity. Historical grants are in scope via 360Giving; current opportunities are a later spec.
 - Participatory mapping beyond charities correcting their own operating areas.
 - Dark mode, non-English interface and mobile-native apps.
 - Sources whose licence does not permit redistribution.
@@ -338,4 +356,4 @@ The existing type check (`pnpm check`) stays required. The Vitest and Playwright
 - OpenStreetMap data is ODbL: derived outputs carry attribution and share-alike terms. Charity Commission, ONS, DfE and NHS ODS data are OGL. 360Giving and Open Referral UK licences are per publisher and must be checked per source.
 - The team's cleaned master charity list, if it becomes available, replaces the Charity Commission extract as the organisations input. No other change is needed.
 - Upstream hosting and the shared LLM key may stop after the hack day. The work stays AGPL and can be forked to independent hosting later.
-- Open question pending the Open Referral UK inventory: final per-borough provision sources and whether any feed's licence blocks redistribution.
+- Open Referral UK inventory settled: see "Open Referral UK roles". The contributor machine has little free disk, so pipelines prefer filtered or bbox-limited downloads (for example Overture Places queried by London bbox) over full national dumps.
