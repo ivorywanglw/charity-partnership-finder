@@ -5,6 +5,7 @@
 	type Props = {
 		points: MapPoint[];
 		activeId?: string | null;
+		hoverId?: string | null;
 		preferredBasemap?: 'modern' | 'osm';
 		preferredRegion?: (typeof MAP_REGIONS)[number]['id'];
 		onSelect?: (id: string) => void;
@@ -13,6 +14,7 @@
 	let {
 		points,
 		activeId = null,
+		hoverId = null,
 		preferredBasemap = 'modern',
 		preferredRegion = 'uk',
 		onSelect
@@ -268,6 +270,27 @@
 		if (!ready) return;
 		paint({ fit: true });
 		if (activeId) markersById.get(activeId)?.openPopup();
+	});
+
+	// Lift the dot for the peer card under the pointer, without repainting the map.
+	let lifted: { id: string; radius: number; weight: number } | null = null;
+	$effect(() => {
+		const id = hoverId;
+		points;
+		if (!ready) return;
+		if (lifted) {
+			const prev = markersById.get(lifted.id);
+			prev?.setStyle({ weight: lifted.weight });
+			prev?.setRadius(lifted.radius);
+			lifted = null;
+		}
+		if (!id || id === activeId) return;
+		const m = markersById.get(id);
+		if (!m) return;
+		lifted = { id, radius: m.getRadius(), weight: m.options.weight ?? 2 };
+		m.setRadius(lifted.radius + 3);
+		m.setStyle({ weight: 3 });
+		m.bringToFront();
 	});
 
 	$effect(() => {

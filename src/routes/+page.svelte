@@ -43,6 +43,8 @@
 	let selected = $state<string[]>([]);
 	let activeId = $state<string | null>(null);
 	let busy = $state(false);
+	let hoverPeerId = $state<string | null>(null);
+	let limitNote = $state('');
 	let copied = $state(false);
 	let filtersOpen = $state(false);
 	let accountMenuOpen = $state(false);
@@ -449,8 +451,13 @@
 
 	function toggleCompare(id: string) {
 		const limit = 3;
+		limitNote = '';
 		if (selected.includes(id)) selected = selected.filter((x) => x !== id);
 		else if (selected.length < limit) selected = [...selected, id];
+		else {
+			limitNote = `Your shortlist is full (${limit}). Remove one to add another.`;
+			setTimeout(() => (limitNote = ''), 4000);
+		}
 		brief = null;
 		briefError = null;
 	}
@@ -1709,6 +1716,7 @@
 							bind:this={mapRef}
 							points={data.mapPoints}
 							{activeId}
+							hoverId={hoverPeerId}
 							preferredBasemap={settings.mapBasemap}
 							preferredRegion={settings.defaultMapRegion}
 							onSelect={selectPeer}
@@ -1774,27 +1782,33 @@
 						<ul class="peer-list">
 							{#each sortedPeers as peer, i}
 								<li>
+									<!-- Mouse shortcut only: keyboard and screen readers use the title button. -->
+									<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
 									<article
 										class="peer"
 										class:active={activeId === peer.id}
 										class:picked={selected.includes(peer.id)}
 										id="peer-{peer.id}"
-										role="button"
-										tabindex="0"
-										aria-pressed={activeId === peer.id}
-										aria-label={`Show ${peer.name} on map`}
-										onclick={() => selectPeer(peer.id)}
-										onkeydown={(e) => {
-											if (e.key === 'Enter' || e.key === ' ') {
-												e.preventDefault();
-												selectPeer(peer.id);
-											}
+										onclick={(e) => {
+											if (!(e.target as HTMLElement).closest('a, button')) selectPeer(peer.id);
 										}}
+										onmouseenter={() => (hoverPeerId = peer.id)}
+										onmouseleave={() => (hoverPeerId = null)}
 									>
 										<div class="peer-rank">{String(i + 1).padStart(2, '0')}</div>
 										<div class="peer-body">
 											<div class="peer-title-row">
-												<h3>{peer.name}</h3>
+												<h3>
+													<button
+														type="button"
+														class="peer-title"
+														aria-pressed={activeId === peer.id}
+														onclick={() => selectPeer(peer.id)}
+														onfocus={() => (hoverPeerId = peer.id)}
+														onblur={() => (hoverPeerId = null)}
+														>{peer.name}<span class="sr-only"> (show on map)</span></button
+													>
+												</h3>
 												<span class="score" title="Match score">{peer.score.total}</span>
 											</div>
 											<div class="tags">
@@ -1924,6 +1938,10 @@
 				</div>
 			</div>
 		</section>
+	{/if}
+
+	{#if limitNote}
+		<p class="limit-note" role="status">{limitNote}</p>
 	{/if}
 
 	<footer class="foot">
@@ -3830,5 +3848,42 @@
 	.pmatch-foot p {
 		margin: 0;
 		font-size: 0.75rem;
+	}
+	.peer-title {
+		all: unset;
+		cursor: pointer;
+		font: inherit;
+		color: inherit;
+	}
+	.peer-title:hover {
+		color: var(--accent-ink);
+		text-decoration: underline;
+		text-underline-offset: 3px;
+	}
+	.peer-title:focus-visible {
+		outline: 2px solid var(--focus);
+		outline-offset: 2px;
+		border-radius: 2px;
+	}
+	.sr-only {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		overflow: hidden;
+		clip: rect(0 0 0 0);
+		white-space: nowrap;
+	}
+	.limit-note {
+		position: fixed;
+		left: 50%;
+		bottom: 1.25rem;
+		transform: translateX(-50%);
+		z-index: 6000;
+		padding: 0.6rem 1rem;
+		border-radius: var(--radius);
+		background: var(--ink);
+		color: #fff;
+		font-size: 0.875rem;
+		box-shadow: var(--shadow);
 	}
 </style>
