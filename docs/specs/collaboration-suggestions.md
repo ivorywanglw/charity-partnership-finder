@@ -73,6 +73,93 @@ endorsement, acquaintance or access to funding.
 - Every group has an equivalent table with CSV export (Place interface rule).
 - Empty state: "No suggestions in this group for Tower Hamlets. Try another borough or widen the period."
 
+## Demo mechanism (illustrative proof of concept)
+
+For the illustrative demo we use **rule-based matching, a simple weighted score, and a scripted or LLM-written explanation**. There is no trained model, knowledge graph or live database. The aim is to prove one hypothesis: by combining Place, Relationship and Funding intelligence, a charity can find partnerships it had not thought of.
+
+**Relationship to the "no composite score" rule.** The production design above stays score-free. The demo shows two heuristic scores because they make the value easy to see. Every score is labelled *"Simulated data. Heuristic alignment, not the probability of a successful collaboration."* and the five component values are always visible next to it. The production product revisits this once there is real data, confidence information and validation.
+
+### Two separate scores
+
+| Score | Answers |
+|---|---|
+| Partnership match | Why might these two organisations work well together? |
+| Funding alignment | Which funding fits this possible joint project? |
+
+They are never combined: a partnership can be worth pursuing with no fitting funding.
+
+### Partnership match
+
+| Criterion | Weight | Basis |
+|---|---|---|
+| Mission alignment | 20% | Same or related social aims (UK-CAT tags) |
+| Beneficiary overlap | 20% | Same or related groups served |
+| Geographic alignment | 20% | Same or neighbouring boroughs |
+| Service complementarity | 30% | A row in the complementarity matrix |
+| Community needs alignment | 10% | The pair responds to a high local need in the Needs layer |
+
+Each criterion scores only **1.0 (strong), 0.5 (partial) or 0.0 (none)**, so nobody pretends to tell 83% from 87%. Score = Σ weight × value × 100.
+
+The demo includes an **interactive calculator**: the user can set each criterion to None, Partial or Strong and watch the score change, with a reset button. This makes the method transparent.
+
+### Service complementarity matrix (hard-coded for the demo)
+
+| Service A | Service B | Collaboration |
+|---|---|---|
+| Mental health | Employment support | Wellbeing & employability |
+| Housing support | Debt advice | Housing stability |
+| Food provision | Financial advice | Poverty reduction |
+| Elderly care | Community transport | Accessible care |
+| Disability support | Sports activities | Inclusive recreation |
+| Digital inclusion | Libraries | Digital skills workshops |
+| Refugee support | Language education | Community integration |
+| Youth services | Community centres | Shared programme delivery |
+| Employment support | Childcare | Employment accessibility |
+
+This becomes the production *complementary activities table* (see Data additions).
+
+> Similarity tells us what organisations share. Complementarity tells us what they could achieve together.
+
+### Funding alignment
+
+1. **Eligibility check**: organisation type, geographic area, whether it is open now, and partnership requirements, each Pass, Fail or Unknown. Any Fail excludes the opportunity. Unknown is shown as "to verify".
+2. **Alignment score**: funding objectives ↔ collaboration objectives 50%, target beneficiaries 30%, eligible activities 20%. Each uses the same 0 / 0.5 / 1 values.
+
+### Output card
+
+```
+Youth Wellbeing & Employment Partnership          [illustrative]
+Partnership match 90 · Funding alignment 85       (two separate scores)
+Why: shared beneficiaries · overlapping boroughs · complementary delivery · high local youth need
+Suggested collaboration: employment mentoring + mental health support for disadvantaged young people
+Potential funding: Community Youth Development Fund (fictional) · £20k–£50k · joint delivery · eligibility: Pass
+Fictional demonstration data, including the funding programme and scores.
+```
+
+### Mock data (JSON files, no database)
+
+| Dataset | Count | Key fields |
+|---|---|---|
+| Charities | 10–15 | mission, beneficiaries, services, borough |
+| Community assets | 5 | type, resources, location |
+| Community needs | 5 | need type, area, illustrative indicator |
+| Trustee links | 5–10 | charity affiliations as counts only, no names |
+| Funders | 3–5 | themes, past recipients |
+| Funding opportunities | 5 | eligibility, themes, amount, deadline, partnership rule |
+| Complementarity rules | 10–15 | service A, service B, collaboration type |
+
+### What needs AI
+
+The following are deterministic and need no AI:
+- geographic filtering;
+- tag matching;
+- weighted scoring;
+- trustee-network matching;
+- structured eligibility checks;
+- complementarity, which comes from the matrix.
+
+AI (or a scripted stand-in) is used only to write the "why" explanation and the suggested-collaboration idea, and optionally to surface non-obvious pairings. The split is about **80% deterministic and 20% generative**. Generated text is labelled as such and never changes a score.
+
 ## Collaborate × Funding
 
 A partnership is often how a charity reaches funding it could not get alone. So the Collaborate tab and the funder module should feed each other: from a suggested partner to funding the pair could apply for together, and from a funding programme to partners who would make the application stronger.
