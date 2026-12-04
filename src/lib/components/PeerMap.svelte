@@ -308,6 +308,7 @@
 			const v = layer.labelProperty ? propsOf(f)[layer.labelProperty] : null;
 			return v == null || v === '' ? codeOf(f) : String(v);
 		};
+		const layerClass = `place-poly place-poly-${layer.id.replace(/[^a-z0-9_-]/gi, '-')}`;
 		const styleFor = (f?: Feature): import('leaflet').PathOptions => {
 			const code = codeOf(f);
 			const selected = Boolean(layer.selectable && code && code === selectedAreaCode);
@@ -317,7 +318,8 @@
 				opacity: 0.9,
 				dashArray: s.dash,
 				fillColor: layer.fillByCode?.[code] ?? s.fill_color ?? base,
-				fillOpacity: selected && !layer.fillByCode ? Math.max(fillOpacity, 0.16) : fillOpacity
+				fillOpacity: selected && !layer.fillByCode ? Math.max(fillOpacity, 0.16) : fillOpacity,
+				className: layerClass
 			};
 		};
 
