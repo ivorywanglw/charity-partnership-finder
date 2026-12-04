@@ -50,6 +50,62 @@ Purpose does not override mismatches or change the checked project focus. The pl
 the independent API retains its five-funder default. Peer evidence is funder-level and does not prove
 eligibility for a particular programme. No success probability or model performance is claimed.
 
+## Live opportunity discovery
+
+Funders opens in **Live opportunities**, with the existing **Reviewed programmes** mode alongside it.
+Live search uses Purpose, country, optional town/region and requested amount. The amount selects a
+small-grant query for requests up to £20,000; it is not an eligibility filter on web results. The
+structured focus/cost/date/income checks still belong to the reviewed-programme mode.
+
+Get a [Tavily API key](https://app.tavily.com), add `TAVILY_API_KEY=...` to the gitignored
+`.env.development.local`, and restart the dev server if it does not reload automatically. For the
+hosted application, add the same variable as a secret in the hack-day project's Environment page.
+`src/env.ts` declares it as an optional runtime private variable; the API key is never sent to the
+browser. Local configuration does not configure production. This feature does not require an LLM key.
+
+```http
+POST /api/funders/live
+Content-Type: application/json
+
+{"purpose":"Football sessions for disadvantaged young people","country":"England","area":"London","amount":8000}
+```
+
+One discovery run makes two parallel [Tavily Search](https://docs.tavily.com/documentation/api-reference/endpoint/search)
+calls, each with basic depth and up to eight results: one restricted to known funder websites and the
+government grants service, and one broader search that also allows new websites. Results are deduplicated,
+social/donation/history/parliamentary sources are filtered, and each hostname is capped at two results.
+The shortlist reserves room for three known/government sources and two discoveries, filling unused slots
+from the remaining results. Up to five source URLs are read in one
+[Extract request](https://docs.tavily.com/documentation/api-reference/endpoint/extract).
+Only fixed Tavily endpoints receive the key. Returned URLs must be public HTTPS URLs. Source text is
+rendered as text, with no external HTML or model-generated answer execution.
+
+Cards distinguish known funder domains, government domains and newly discovered sites whose publisher
+needs checking. A known domain does not verify the individual programme. A successful page read shows
+the retrieval time and short excerpts about application windows, amounts or eligibility, where found.
+These are text excerpts, not parsed current deadlines or hard amount limits. **Application window not
+confirmed** remains explicit: old open wording, a search snippet, or HTTP 200 never establishes that a
+round is open today. A failed read leaves a source link and search excerpt, without fabricated facts.
+Discovery uses the provider's search index, which may contain older pages. A source retrieval time is
+not its publication or last-update date, and does not promise complete coverage or current eligibility.
+
+The module creates only `funder_live_search_cache` and `funder_live_search_usage` in the app's D1 DB.
+Cache keys hash the normalized input plus the query-version identifier. Complete searches are reused
+for 12 hours, partial searches or reads for 15 minutes. If a refresh fails, results at most seven days old can be
+returned with an explicit stale notice and their original timestamps. Older rows are cleaned up on
+successful searches. No API keys or full extracted pages are stored; input, source URLs and short
+excerpts are retained. Users should describe public charitable work, not private beneficiary records.
+
+An atomic, site-wide guard allows 30 uncached discovery attempts per UTC hour (each up to two Search
+calls and one Extract call). Identical concurrent
+requests in one Worker instance share a request; requests in different instances still count against
+the shared limit. Cached hits do not consume that allowance. Timeouts and provider limits return a
+plain error, or a labelled fallback. Missing credentials do not stop the reviewed catalogue or peers.
+The daily programme review and weekly historical snapshots remain separate workflows; web discovery
+does not silently modify the curated catalogue or historical award data.
+
+## Historical funding API
+
 Other frontends can call the independent endpoint:
 
 ```http
@@ -97,17 +153,18 @@ Output directories cannot be overwritten. The original raw CSV is not part of th
 
 The 4 December 2026 rehearsal has 179,502 awards, 266 funders and 51,702 organisation recipients.
 The request above returns Sport England first, with five supported peers. Open
-`/funders?demo=youth-club` for a prefilled £8,000 sport project: Movement Fund is worth exploring;
+`/funders?demo=youth-club` for a prefilled £8,000 sport project. Choose **Search live opportunities**
+to discover source pages, or select **Reviewed programmes**: Movement Fund is worth exploring;
 changing the request to £30,000 moves it to Not a fit with the £15,000 limit explained. The charity
 and grant records are real; the project brief is explicitly illustrative. The `/peers` form's funding
 link carries the team's actual peer results into the planner.
 
 ## Scheduled updates
 
-| Workflow | Schedule (UTC) | Result |
-| --- | --- | --- |
-| Review funding programmes | Daily 07:17 | Current review queue in the run summary and JSON/Markdown artifact |
-| Refresh funding history | Mondays 06:43 | Validated archived snapshot, then refreshed D1 history |
+| Workflow                  | Schedule (UTC) | Result                                                             |
+| ------------------------- | -------------- | ------------------------------------------------------------------ |
+| Review funding programmes | Daily 07:17    | Current review queue in the run summary and JSON/Markdown artifact |
+| Refresh funding history   | Mondays 06:43  | Validated archived snapshot, then refreshed D1 history             |
 
 In London those times are one hour later during BST. Actions schedules are best-effort, not exact
 delivery guarantees. Both workflows can be run manually from Actions. Daily review artifacts are

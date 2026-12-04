@@ -156,6 +156,7 @@ Followed for the hack day and for anyone forking this:
 | Name | Where | Purpose |
 | --- | --- | --- |
 | `OPENROUTER_API_KEY` | Project Environment → Worker + local `.env.development.local` | LLM features |
+| `TAVILY_API_KEY` | Project Environment → Worker + local `.env.development.local` | Live funding discovery in Funders |
 | `OPENROUTER_MODEL` | `wrangler.jsonc` `vars` / `.env.development` | Default `openrouter/auto` |
 | `SITE_URL` | `.env.development` locally | App URL (emails, absolute links) |
 | `SMTP_URL` | `.env.development` locally | Mailpit in dev (`smtp://localhost:1025`) |

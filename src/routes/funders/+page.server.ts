@@ -1,4 +1,5 @@
 import { env } from 'cloudflare:workers';
+import { TAVILY_API_KEY } from '$app/env/private';
 import raw from '#lib/data/opportunities.json';
 import { validateOpportunities } from '#lib/funding/opportunities.ts';
 import { fundingContext } from '#lib/funding/handoff.ts';
@@ -37,6 +38,7 @@ export async function load({ url }: { url: URL }) {
 	const start = new Date(now);
 	start.setUTCDate(start.getUTCDate() + 120);
 	return {
+		liveSearchAvailable: Boolean(TAVILY_API_KEY),
 		context,
 		programmes,
 		history,
