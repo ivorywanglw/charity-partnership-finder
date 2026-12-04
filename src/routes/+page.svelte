@@ -1,75 +1,71 @@
-<script lang="ts">
-	import { enhance } from '$app/forms';
+<svelte:head>
+	<title>Steward Kit — Peers, Rules, Safety, Stack</title>
+</svelte:head>
 
-	let { form } = $props();
-	let busy = $state(false);
-</script>
+<section class="hero">
+	<div>
+		<p class="eyebrow">Charity Tools Hack Day · Steward Kit</p>
+		<h1>Four charity problems. One web tool.</h1>
+		<p>
+			Built for trustees and managers without a tech team: find peers, separate must-dos from board
+			choices, run short cyber and scam checks, and clean up your software stack.
+		</p>
+	</div>
+	<div class="modules" aria-label="Four modules">
+		<a class="module" href="/peers">
+			<em>01</em>
+			<strong>Peers</strong>
+			<span>Charity Peer Finder — nearby similar charities for partnership and benchmarking.</span>
+		</a>
+		<a class="module" href="/guidance">
+			<em>02</em>
+			<strong>Rules</strong>
+			<span>Clear Trustee Guidance + light onboarding — mandatory vs board choices.</span>
+		</a>
+		<a class="module" href="/safety">
+			<em>03</em>
+			<strong>Safety</strong>
+			<span>Cyber Resilience + Scam Spotter — short actions and an email walkthrough.</span>
+		</a>
+		<a class="module" href="/stack">
+			<em>04</em>
+			<strong>Stack</strong>
+			<span>Tech Stack Optimiser — overlaps, unused tools, Charity Digital discount prompts.</span>
+		</a>
+	</div>
+</section>
 
-<svelte:head><title>Plain English</title></svelte:head>
-
-<main>
-	<h1>Plain English</h1>
-	<p>
-		A starter app from the Charity Tools Hack Day. Paste some service information and get a plainer
-		version.
+<section class="panel">
+	<h2>Problems → what you get</h2>
+	<div class="solve-table" role="table" aria-label="Modules and outcomes">
+		<div class="solve-row head" role="row">
+			<span role="columnheader">Module</span>
+			<span role="columnheader">Challenge</span>
+			<span role="columnheader">Outcome</span>
+		</div>
+		<a class="solve-row" role="row" href="/peers">
+			<span><strong>Peers</strong></span>
+			<span>Charity Peer Finder</span>
+			<span>Nearby similar charities for partnership / benchmarking</span>
+		</a>
+		<a class="solve-row" role="row" href="/guidance">
+			<span><strong>Rules</strong></span>
+			<span>Clear Trustee Guidance (+ onboarding)</span>
+			<span>Mandatory Commission rules vs board choices</span>
+		</a>
+		<a class="solve-row" role="row" href="/safety">
+			<span><strong>Safety</strong></span>
+			<span>Cyber Resilience + Scam Spotter</span>
+			<span>Trustee actions + volunteer email-check walkthrough</span>
+		</a>
+		<a class="solve-row" role="row" href="/stack">
+			<span><strong>Stack</strong></span>
+			<span>Tech Stack Optimiser</span>
+			<span>Tool list, overlaps, Charity Digital discounts</span>
+		</a>
+	</div>
+	<p class="notice">
+		Uses Find that Charity, postcodes.io, curated plain-English guidance, and the project LLM key for
+		explainers / scam checks only inside the running app.
 	</p>
-
-	<form
-		method="POST"
-		use:enhance={() => {
-			busy = true;
-			return async ({ update }) => {
-				await update({ reset: false });
-				busy = false;
-			};
-		}}
-	>
-		<label for="text">Text</label>
-		<textarea id="text" name="text" rows="8">{form?.text ?? ''}</textarea>
-		<button disabled={busy}>{busy ? 'Thinking…' : 'Make it plainer'}</button>
-	</form>
-
-	{#if form?.error}<p class="error" role="alert">{form.error}</p>{/if}
-	{#if form?.answer}
-		<h2>Plainer</h2>
-		<div class="answer">{form.answer}</div>
-	{/if}
-</main>
-
-<style>
-	:global(body) {
-		font-family: system-ui, sans-serif;
-		line-height: 1.55;
-		margin: 0;
-	}
-	main {
-		max-width: 42rem;
-		margin: 0 auto;
-		padding: 2rem 1rem;
-	}
-	label {
-		display: block;
-		font-weight: 600;
-		margin-bottom: 0.25rem;
-	}
-	textarea {
-		width: 100%;
-		box-sizing: border-box;
-		font: inherit;
-		padding: 0.5rem;
-	}
-	button {
-		margin-top: 0.75rem;
-		font: inherit;
-		padding: 0.5rem 1rem;
-	}
-	.answer {
-		white-space: pre-wrap;
-		padding: 1rem;
-		border: 1px solid #ccc;
-		border-radius: 0.4rem;
-	}
-	.error {
-		color: #b42318;
-	}
-</style>
+</section>

@@ -1,14 +1,21 @@
-# Charity Tools Hack Day starter
+# Steward Kit (hd1-charity-toolkit)
 
-Your project's app, made from the hack day template: [SvelteKit](https://svelte.dev/docs/kit) on
-[Cloudflare Workers](https://developers.cloudflare.com/workers/), with one working LLM call
-through [OpenRouter](https://openrouter.ai). Every push to `main` deploys it, and it's live at
-`https://<this-repo-name>.poteris.dev` (the hack day app shows the exact address on your project
-page). Keep `workers_dev` set to `false` in `wrangler.jsonc`: your repo's deploy token can only
-touch this app's Worker.
+Small-charity hub for Charity Tools Hack Day #1. Four modules in one app:
 
-The example page rewrites text in plain English. Replace it with whatever your charity partner
-needs. Not writing code? A form, a spreadsheet or a good prompt can be the right answer too.
+1. **Peers** — similar charities by purpose, size and place (Find that Charity + postcodes.io)
+2. **Guidance** — Charity Commission must-dos vs board choices (+ optional plain-English explainer)
+3. **Safety** — short cyber actions, IT-provider questions, and Scam Spotter (LLM)
+4. **Stack** — tool overlaps and nonprofit discount prompts (e.g. Charity Digital)
+
+Built on the hack day template: [SvelteKit](https://svelte.dev/docs/kit) on
+[Cloudflare Workers](https://developers.cloudflare.com/workers/), with LLM calls through
+[OpenRouter](https://openrouter.ai). Every push to `main` deploys to
+`https://hd1-charity-toolkit.poteris.dev` (confirm on the project page). Keep `workers_dev`
+set to `false` in `wrangler.jsonc`.
+
+**Data rules:** demo / public open data only — never real personal data. Do not send confidential
+charity information to the LLM unless the charity has agreed. The OpenRouter key is for the
+running app only, not for Cursor/Copilot/coding agents.
 
 ## Run it on your laptop
 
