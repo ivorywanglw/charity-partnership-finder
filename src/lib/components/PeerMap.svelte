@@ -1,0 +1,577 @@
+<script lang="ts">
+	import { onMount } from 'svelte';
+	import { MAP_REGIONS, type MapBounds, type MapPoint } from '#lib/data/peers.js';
+
+	type Props = {
+		points: MapPoint[];
+		activeId?: string | null;
+		preferredBasemap?: 'modern' | 'osm';
+		preferredRegion?: (typeof MAP_REGIONS)[number]['id'];
+		onSelect?: (id: string) => void;
+	};
+
+	let {
+		points,
+		activeId = null,
+		preferredBasemap = 'modern',
+		preferredRegion = 'uk',
+		onSelect
+	}: Props = $props();
+
+	let mapEl: HTMLDivElement | undefined = $state();
+	let ready = $state(false);
+	let error = $state<string | null>(null);
+	let basemap = $state<'modern' | 'osm'>('modern');
+
+	let map: import('leaflet').Map | null = null;
+	let layer: import('leaflet').LayerGroup | null = null;
+	let Lref: typeof import('leaflet') | null = null;
+	let markersById = new Map<string, import('leaflet').CircleMarker>();
+	let tileLayers: import('leaflet').TileLayer[] = [];
+
+	const colours = {
+		origin: '#1e293b',
+		focus: '#c2410c',
+		peer: '#0f766e'
+	} as const;
+
+	function leafletApi(mod: typeof import('leaflet')) {
+		return ((mod as unknown as { default?: typeof import('leaflet') }).default ??
+			mod) as typeof import('leaflet');
+	}
+
+	function radiusFor(point: MapPoint) {
+		if (point.kind === 'origin') return 8;
+		if (point.kind === 'focus') return 11;
+		const score = point.score ?? 40;
+		return Math.min(11, 6.5 + score / 22);
+	}
+
+	function popupHtml(point: MapPoint) {
+		const kindLabel =
+			point.kind === 'focus' ? 'Your charity' : point.kind === 'origin' ? 'Search centre' : 'Peer';
+		const meta: string[] = [];
+		if (point.area) meta.push(escapeHtml(point.area));
+		if (point.distanceKm != null) meta.push(`${point.distanceKm} km`);
+		if (point.sizeBand) meta.push(escapeHtml(point.sizeBand));
+		if (point.score != null && point.kind === 'peer') meta.push(`Match ${Math.round(point.score)}`);
+
+		const links: string[] = [];
+		if (point.href) {
+			links.push(
+				`<a href="${escapeAttr(point.href)}" target="_blank" rel="noreferrer">Register profile</a>`
+			);
+		}
+
+		return `
+			<div class="pm-pop">
+				<span class="pm-kind pm-kind-${point.kind}">${kindLabel}</span>
+				<strong class="pm-title">${escapeHtml(point.name)}</strong>
+				${meta.length ? `<p class="pm-meta">${meta.join(' · ')}</p>` : ''}
+				${point.purpose ? `<p class="pm-purpose">${escapeHtml(point.purpose.slice(0, 140))}${point.purpose.length > 140 ? '…' : ''}</p>` : ''}
+				${links.length ? `<div class="pm-links">${links.join('')}</div>` : ''}
+			</div>
+		`;
+	}
+
+	function escapeHtml(s: string) {
+		return s
+			.replaceAll('&', '&amp;')
+			.replaceAll('<', '&lt;')
+			.replaceAll('>', '&gt;')
+			.replaceAll('"', '&quot;');
+	}
+
+	function escapeAttr(s: string) {
+		return escapeHtml(s).replaceAll("'", '&#39;');
+	}
+
+	function paint(opts?: { fit?: boolean }) {
+		if (!map || !layer || !Lref) return;
+		const L = Lref;
+		layer.clearLayers();
+		markersById.clear();
+
+		const latLngs: import('leaflet').LatLngExpression[] = [];
+
+		// Soft halo under peers for depth
+		for (const point of points) {
+			if (point.kind !== 'peer') continue;
+			L.circleMarker([point.lat, point.lng], {
+				radius: radiusFor(point) + 5,
+				color: 'transparent',
+				fillColor: colours.peer,
+				fillOpacity: 0.12,
+				interactive: false,
+				weight: 0
+			}).addTo(layer);
+		}
+
+		for (const point of points) {
+			const isActive = activeId != null && activeId === point.id;
+			const marker = L.circleMarker([point.lat, point.lng], {
+				radius: radiusFor(point) + (isActive ? 2.5 : 0),
+				color: '#fff',
+				weight: isActive ? 3 : point.kind === 'origin' ? 2.5 : 2,
+				fillColor: colours[point.kind],
+				fillOpacity: point.kind === 'origin' ? 0.88 : 0.94,
+				opacity: 1,
+				className: `pm-marker pm-marker-${point.kind}${isActive ? ' is-active' : ''}`
+			});
+			marker.bindPopup(popupHtml(point), {
+				className: 'peer-map-popup',
+				maxWidth: 280,
+				offset: [0, -4]
+			});
+			marker.on('click', () => {
+				onSelect?.(point.id);
+				marker.openPopup();
+			});
+			marker.addTo(layer);
+			markersById.set(point.id, marker);
+			latLngs.push([point.lat, point.lng]);
+		}
+
+		if (opts?.fit && latLngs.length) {
+			if (latLngs.length === 1) map.setView(latLngs[0], 12);
+			else map.fitBounds(L.latLngBounds(latLngs), { padding: [44, 44], maxZoom: 13 });
+		}
+		map.invalidateSize();
+	}
+
+	export function flyToPoint(lat: number, lng: number, zoom = 13) {
+		map?.flyTo([lat, lng], zoom, { duration: 0.6 });
+	}
+
+	export function flyToBounds(bounds: MapBounds) {
+		if (!map || !Lref) return;
+		map.flyToBounds(
+			Lref.latLngBounds([
+				[bounds.south, bounds.west],
+				[bounds.north, bounds.east]
+			]),
+			{ padding: [28, 28], duration: 0.75 }
+		);
+	}
+
+	function goRegion(id: string) {
+		const region = MAP_REGIONS.find((r) => r.id === id);
+		if (region) flyToBounds(region.bounds);
+	}
+
+	function clearTiles() {
+		if (!map) return;
+		for (const t of tileLayers) map.removeLayer(t);
+		tileLayers = [];
+	}
+
+	function addBasemap(L: typeof import('leaflet'), prefer: 'modern' | 'osm') {
+		if (!map) return;
+		clearTiles();
+
+		if (prefer === 'modern') {
+			basemap = 'modern';
+			let fails = 0;
+			// Esri World Street Map — full colour roads/parks/water, no API key
+			const streets = L.tileLayer(
+				'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',
+				{
+					maxZoom: 19,
+					attribution:
+						'Tiles &copy; <a href="https://www.esri.com/">Esri</a> · &copy; OpenStreetMap'
+				}
+			);
+			streets.on('tileerror', () => {
+				fails += 1;
+				if (fails >= 4 && basemap === 'modern') addBasemap(L, 'osm');
+			});
+			streets.addTo(map);
+			tileLayers = [streets];
+		} else {
+			basemap = 'osm';
+			const osm = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+				maxZoom: 19,
+				attribution:
+					'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
+			});
+			osm.addTo(map);
+			tileLayers = [osm];
+		}
+	}
+
+	onMount(() => {
+		let cancelled = false;
+		let ro: ResizeObserver | null = null;
+
+		(async () => {
+			try {
+				const mod = await import('leaflet');
+				await import('leaflet/dist/leaflet.css');
+				const L = leafletApi(mod);
+				if (cancelled || !mapEl) return;
+
+				Lref = L;
+				map = L.map(mapEl, {
+					scrollWheelZoom: true,
+					zoomControl: false,
+					attributionControl: true
+				}).setView([52.5, -1.5], 6);
+
+				L.control.zoom({ position: 'bottomright' }).addTo(map);
+				addBasemap(L, preferredBasemap);
+
+				const region = MAP_REGIONS.find((r) => r.id === preferredRegion) ?? MAP_REGIONS[0];
+				map.fitBounds(
+					[
+						[region.bounds.south, region.bounds.west],
+						[region.bounds.north, region.bounds.east]
+					],
+					{ padding: [28, 28], animate: false }
+				);
+
+				layer = L.layerGroup().addTo(map);
+				ready = true;
+
+				const refresh = () => {
+					if (cancelled || !map) return;
+					map.invalidateSize();
+					paint({ fit: true });
+				};
+
+				requestAnimationFrame(() => requestAnimationFrame(refresh));
+				ro = new ResizeObserver(() => {
+					map?.invalidateSize();
+				});
+				if (mapEl.parentElement) ro.observe(mapEl.parentElement);
+			} catch (e) {
+				console.error(e);
+				error = (e as Error).message || 'Map failed to load';
+			}
+		})();
+
+		return () => {
+			cancelled = true;
+			ro?.disconnect();
+			map?.remove();
+			map = null;
+			layer = null;
+			Lref = null;
+			tileLayers = [];
+			markersById.clear();
+		};
+	});
+
+	$effect(() => {
+		points;
+		activeId;
+		if (!ready) return;
+		paint({ fit: true });
+		if (activeId) markersById.get(activeId)?.openPopup();
+	});
+
+	$effect(() => {
+		const prefer = preferredBasemap;
+		if (!ready || !Lref) return;
+		if (basemap === prefer) return;
+		addBasemap(Lref, prefer);
+	});
+</script>
+
+<div class="peer-map-wrap">
+	{#if error}
+		<p class="error" role="alert">{error}</p>
+	{:else}
+		<div class="map-toolbar">
+			<div class="region-row" role="group" aria-label="Jump to region">
+				{#each MAP_REGIONS as region}
+					<button type="button" class="region-btn" onclick={() => goRegion(region.id)}>
+						{region.label}
+					</button>
+				{/each}
+			</div>
+			<p class="map-status muted">
+				{#if !ready}
+					Loading map…
+				{:else if !points.length}
+					Waiting for peers
+				{:else}
+					{points.filter((p) => p.kind === 'peer').length} peers · {basemap === 'modern'
+						? 'Colour streets'
+						: 'OSM'}
+				{/if}
+			</p>
+		</div>
+		<div class="peer-map-frame" class:empty-map={!points.length}>
+			<div
+				class="peer-map"
+				bind:this={mapEl}
+				role="application"
+				aria-label="Map of your charity and similar peers"
+			></div>
+			{#if points.length}
+				<div class="map-overlay" aria-hidden="true">
+					<span><i class="swatch focus"></i> Your charity</span>
+					<span><i class="swatch peer"></i> Peer</span>
+					<span><i class="swatch origin"></i> Postcode</span>
+				</div>
+			{:else}
+				<div class="empty-overlay">
+					<p class="muted">Matched peers will appear on the map after a search.</p>
+				</div>
+			{/if}
+		</div>
+	{/if}
+</div>
+
+<style>
+	.peer-map-wrap {
+		display: grid;
+		grid-template-rows: auto minmax(0, 1fr);
+		gap: 0.45rem;
+		height: 100%;
+		min-height: 0;
+	}
+
+	.map-toolbar {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+		gap: 0.35rem 0.65rem;
+		flex: 0 0 auto;
+	}
+
+	.region-row {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.28rem;
+	}
+
+	.region-btn {
+		appearance: none;
+		border: 1px solid transparent;
+		background: #f1f5f9;
+		color: var(--ink-soft, #334155);
+		font: inherit;
+		font-size: 0.72rem;
+		font-weight: 650;
+		padding: 0.3rem 0.55rem;
+		border-radius: 999px;
+		cursor: pointer;
+		transition:
+			background 140ms ease,
+			color 140ms ease,
+			border-color 140ms ease;
+	}
+
+	.region-btn:hover {
+		background: var(--accent-soft, #ccfbf1);
+		color: var(--accent-ink, #115e59);
+		border-color: #99f6e4;
+	}
+
+	.map-status {
+		margin: 0;
+		font-size: 0.76rem;
+	}
+
+	.peer-map-frame {
+		min-height: 0;
+		height: 100%;
+		width: 100%;
+		border-radius: 0.85rem;
+		border: 1px solid var(--line, #e2e8f0);
+		overflow: hidden;
+		background:
+			radial-gradient(520px 280px at 20% 10%, rgba(15, 118, 110, 0.08), transparent 60%),
+			#e8eef3;
+		position: relative;
+		z-index: 0;
+		isolation: isolate;
+		box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.65);
+	}
+
+	.empty-overlay {
+		position: absolute;
+		inset: 0;
+		display: grid;
+		place-items: center;
+		padding: 1.25rem;
+		background: rgba(248, 252, 250, 0.82);
+		z-index: 450;
+		pointer-events: none;
+	}
+
+	.peer-map {
+		position: absolute;
+		inset: 0;
+		width: 100%;
+		height: 100%;
+		z-index: 1;
+	}
+
+	.peer-map :global(.leaflet-container) {
+		width: 100%;
+		height: 100%;
+	}
+
+	.map-overlay {
+		position: absolute;
+		left: 0.7rem;
+		top: 0.7rem;
+		z-index: 500;
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.35rem 0.7rem;
+		padding: 0.4rem 0.55rem;
+		border-radius: 0.65rem;
+		background: rgba(255, 255, 255, 0.88);
+		border: 1px solid rgba(226, 232, 240, 0.95);
+		backdrop-filter: blur(8px);
+		box-shadow: 0 8px 24px rgba(15, 23, 42, 0.08);
+		font-size: 0.72rem;
+		font-weight: 650;
+		color: var(--mute, #64748b);
+		pointer-events: none;
+	}
+
+	.map-overlay span {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.32rem;
+	}
+
+	.swatch {
+		display: inline-block;
+		width: 0.55rem;
+		height: 0.55rem;
+		border-radius: 999px;
+		border: 1.5px solid #fff;
+		box-shadow: 0 0 0 1px rgba(15, 23, 42, 0.12);
+	}
+
+	.swatch.origin {
+		background: #1e293b;
+	}
+	.swatch.focus {
+		background: #c2410c;
+	}
+	.swatch.peer {
+		background: #0f766e;
+	}
+
+	:global(.peer-map.leaflet-container) {
+		width: 100%;
+		height: 100%;
+		font: inherit;
+		background: #e8eef3;
+	}
+
+	:global(.peer-map .leaflet-control-zoom) {
+		border: none !important;
+		box-shadow: 0 8px 20px rgba(15, 23, 42, 0.1) !important;
+		border-radius: 0.65rem !important;
+		overflow: hidden;
+		margin: 0 0.75rem 0.75rem 0 !important;
+	}
+
+	:global(.peer-map .leaflet-control-zoom a) {
+		width: 2rem !important;
+		height: 2rem !important;
+		line-height: 2rem !important;
+		font-size: 1rem !important;
+		color: #334155 !important;
+		background: rgba(255, 255, 255, 0.94) !important;
+		border-bottom: 1px solid #e2e8f0 !important;
+	}
+
+	:global(.peer-map .leaflet-control-zoom a:hover) {
+		background: #f0fdfa !important;
+		color: #0f766e !important;
+	}
+
+	:global(.peer-map .leaflet-control-attribution) {
+		background: rgba(255, 255, 255, 0.78) !important;
+		backdrop-filter: blur(6px);
+		color: #64748b !important;
+		font-size: 0.65rem !important;
+		border-radius: 0.4rem 0 0 0;
+		padding: 0.15rem 0.4rem !important;
+		margin: 0 !important;
+	}
+
+	:global(.peer-map-popup .leaflet-popup-content-wrapper) {
+		border-radius: 0.75rem;
+		font-family: 'Plus Jakarta Sans', sans-serif;
+		box-shadow: 0 14px 36px rgba(15, 23, 42, 0.16);
+		border: 1px solid #e2e8f0;
+		padding: 0;
+	}
+
+	:global(.peer-map-popup .leaflet-popup-content) {
+		margin: 0;
+		line-height: 1.4;
+		font-size: 0.84rem;
+		min-width: 12rem;
+	}
+
+	:global(.peer-map-popup .leaflet-popup-tip) {
+		box-shadow: none;
+	}
+
+	:global(.peer-map-popup .pm-pop) {
+		padding: 0.7rem 0.8rem 0.75rem;
+		display: grid;
+		gap: 0.28rem;
+	}
+
+	:global(.peer-map-popup .pm-kind) {
+		display: inline-flex;
+		width: fit-content;
+		font-size: 0.65rem;
+		font-weight: 700;
+		letter-spacing: 0.04em;
+		text-transform: uppercase;
+		padding: 0.12rem 0.4rem;
+		border-radius: 999px;
+		background: #f1f5f9;
+		color: #475569;
+	}
+
+	:global(.peer-map-popup .pm-kind-peer) {
+		background: #ccfbf1;
+		color: #115e59;
+	}
+
+	:global(.peer-map-popup .pm-kind-focus) {
+		background: #ffedd5;
+		color: #9a3412;
+	}
+
+	:global(.peer-map-popup .pm-title) {
+		font-size: 0.92rem;
+		color: #0f172a;
+		letter-spacing: -0.01em;
+	}
+
+	:global(.peer-map-popup .pm-meta),
+	:global(.peer-map-popup .pm-purpose) {
+		margin: 0;
+		color: #64748b;
+		font-size: 0.78rem;
+	}
+
+	:global(.peer-map-popup .pm-links) {
+		margin-top: 0.2rem;
+	}
+
+	:global(.peer-map-popup .pm-links a) {
+		font-weight: 650;
+		color: #0f766e;
+		text-decoration: none;
+	}
+
+	:global(.peer-map-popup .pm-links a:hover) {
+		text-decoration: underline;
+	}
+</style>
