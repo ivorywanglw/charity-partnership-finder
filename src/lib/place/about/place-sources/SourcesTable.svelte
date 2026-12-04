@@ -19,9 +19,9 @@
 	}: { sources: PlaceSource[]; caption?: string; showCaption?: boolean } = $props();
 
 	const statusHint: Record<PlaceSource['status'], string> = {
-		live: 'Real data is shown in Place today.',
-		illustrative: 'The layer exists but shows made-up values until the real data is loaded.',
-		planned: 'Not built yet.'
+		live: 'Real data is exported for Place and shown today.',
+		internal: 'Used for internal analysis only: never shown as a layer or republished.',
+		planned: 'In the Place plan, with no data exported yet.'
 	};
 </script>
 
@@ -52,7 +52,6 @@
 		</thead>
 		<tbody role="rowgroup">
 			{#each sources as s (s.id)}
-				{@const href = licenceUrl(s.licence)}
 				<tr role="row" class:not-open={!s.redistributable}>
 					<th scope="row" role="rowheader" data-label="Source">
 						<span class="cell">
@@ -60,6 +59,9 @@
 								<a href={s.url} target="_blank" rel="noopener noreferrer">{s.name}</a>
 							{:else}
 								{s.name}
+							{/if}
+							{#if s.usedIn.length}
+								<span class="sub">In Place: {s.usedIn.join(', ')}</span>
 							{/if}
 							{#if s.layers?.length}
 								<span class="sub">Layers: {s.layers.join(', ')}</span>
@@ -75,16 +77,20 @@
 					<td role="cell" data-label="Licence and attribution">
 						<span class="cell">
 							<span class="licence">
-								{#if href}
-									<a {href} target="_blank" rel="noopener noreferrer">{licenceLabel(s.licence.id)}</a>
-								{:else}
-									{licenceLabel(s.licence.id)}
-								{/if}
+								{#each s.licences as licence, i (licence.id)}
+									{@const href = licenceUrl(licence)}
+									{#if i > 0}<span class="sep">, </span>{/if}
+									{#if href}
+										<a {href} target="_blank" rel="noopener noreferrer">{licenceLabel(licence.id)}</a>
+									{:else}
+										{licenceLabel(licence.id)}
+									{/if}
+								{/each}
 							</span>
 							{#if !s.redistributable}
 								<span class="flag">Internal analysis only</span>
 							{/if}
-							{#if s.licence.terms}<span class="sub">{s.licence.terms}</span>{/if}
+							{#if s.licenceTerms}<span class="sub">{s.licenceTerms}</span>{/if}
 							<span class="attribution">{s.attribution}</span>
 						</span>
 					</td>
@@ -97,7 +103,7 @@
 					<td role="cell" data-label="Status">
 						<span class="cell">
 							<span class="status status-{s.status}" title={statusHint[s.status]}>{STATUS_LABELS[s.status]}</span>
-							{#if s.asOf}<span class="sub">As of {s.asOf}</span>{/if}
+							{#if s.asOf}<span class="sub">Data dated {s.asOf}</span>{/if}
 						</span>
 					</td>
 				</tr>
@@ -259,11 +265,11 @@
 		color: var(--accent-ink, #115e59);
 	}
 
-	/* Same dashed amber treatment as IllustrativeBadge, so "illustrative" reads the same everywhere. */
-	.status-illustrative {
-		background: #fffbeb;
-		border: 1px dashed #b45309;
-		color: #92400e;
+	/* Same orange as the "Internal analysis only" flag. */
+	.status-internal {
+		background: #ffedd5;
+		border-color: #fed7aa;
+		color: #9a3412;
 	}
 
 	.status-planned {
