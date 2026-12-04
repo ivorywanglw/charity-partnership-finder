@@ -214,7 +214,7 @@ No new hosted database. Lookups that depend on user input call public APIs direc
 - Population base: **GeoDS Unified UK Census** (harmonised variables, CSV/Parquet), restricted to London output geographies. Where it lacks a needed variable, fall back to the Nomis Census 2021 tables below. ONS Explore Local Statistics adds updated local context.
 - DfE Explore Education Statistics (SEND, attendance, disadvantage), Nomis labour market, and the Community and Engagement Survey (loneliness, belonging, volunteering; survey estimates at their published geography).
 - Local Joint Strategic Needs Assessments for the London boroughs, held as cited documents, not numeric layers.
-- Supplementary, clearly labelled composites: Community Needs Index, Social Capital Score, AHAH, alongside IMD.
+- Supplementary composites (Community Needs Index, Social Capital Score, AHAH) are out of scope.
 - Census 2021 at LSOA (fallback set):
   - TS007 aged 65+
   - TS037 bad or very bad health
