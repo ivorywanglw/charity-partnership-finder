@@ -1,126 +1,226 @@
-# Steward Kit (hd1-charity-toolkit)
+# Steward Kit
 
-Small-charity hub for Charity Tools Hack Day #1. Four modules in one app:
+**Four charity problems → one web app** for trustees and managers who don’t have a tech team.
 
-1. **Peers** — similar charities by purpose, size and place (Find that Charity + postcodes.io)
-2. **Guidance** — Charity Commission must-dos vs board choices (+ optional plain-English explainer)
-3. **Safety** — short cyber actions, IT-provider questions, and Scam Spotter (LLM)
-4. **Stack** — tool overlaps and nonprofit discount prompts (e.g. Charity Digital)
+| Module | Challenge | What it does |
+| --- | --- | --- |
+| **Peers** | Charity Peer Finder | Find similar nearby charities for partnership / benchmarking |
+| **Rules** | Clear Trustee Guidance (+ light onboarding) | Separate Charity Commission *must-dos* from board choices |
+| **Safety** | Cyber Resilience + Scam Spotter | Short trustee actions, IT-provider questions, email scam walkthrough |
+| **Stack** | Tech Stack Optimiser | Spot overlapping tools and nonprofit discount prompts |
 
-Built on the hack day template: [SvelteKit](https://svelte.dev/docs/kit) on
-[Cloudflare Workers](https://developers.cloudflare.com/workers/), with LLM calls through
-[OpenRouter](https://openrouter.ai). Every push to `main` deploys to
-`https://hd1-charity-toolkit.poteris.dev` (confirm on the project page). Keep `workers_dev`
-set to `false` in `wrangler.jsonc`.
+- **Live:** https://hd1-charity-toolkit.poteris.dev  
+- **Repo:** https://github.com/poteris-hackday-projects/hd1-charity-toolkit  
+- **Event:** Charity Tools Hack Day #1 (Poteris CIC)  
+- **Licence:** AGPL-3.0-or-later
 
-**Data rules:** demo / public open data only — never real personal data. Do not send confidential
-charity information to the LLM unless the charity has agreed. The OpenRouter key is for the
-running app only, not for Cursor/Copilot/coding agents.
+---
 
-## Run it on your laptop
-
-You need Node 22.12 or newer and pnpm (`npm i -g pnpm`).
+## Quick start
 
 ```sh
+# Node >= 22.12, pnpm available (corepack enable && corepack prepare pnpm@10.28.0 --activate)
 pnpm install
-# paste the block from your project's page (Environment) into .env.development.local
-pnpm dev                          # http://localhost:5173
+
+# Optional: AI features (Rules explainer, Scam Spotter)
+# Copy the Environment block from the hack day project page into:
+#   .env.development.local
+# Never commit that file — the repo is public.
+
+pnpm dev          # http://localhost:5173
+pnpm check        # types + svelte-check
+pnpm build        # Cloudflare Worker build
+pnpm preview      # Worker-like runtime at http://localhost:8787
 ```
 
-`pnpm preview` builds the app and runs it in the same runtime as Cloudflare, at
-`http://localhost:8787`. Your database (`DB`) and file bucket (`BUCKET`) run locally through
-Wrangler (in `.wrangler/`), so nothing you do on your laptop touches the live app's data.
+Push / merge to `main` → GitHub Actions deploys the Worker automatically.
 
-## Working together
+---
 
-Everyone in the project can push branches to this repo and open pull requests. Only people with
-full access (on the project page) can change `main`, by pushing to it or merging a pull request: a
-rule on the repo enforces that. Code on `main` deploys with the deploy token and runs with the app's
-secrets, so read a pull request before you merge it.
+## Architecture
 
-## Settings and secrets
+```
+Browser (Svelte 5 UI)
+    │  form POST / progressive enhancement
+    ▼
+SvelteKit routes (+page.server.ts)
+    ├── Peers     → Find that Charity + postcodes.io + local peer seed
+    ├── Rules     → curated guidance (+ OpenRouter explainer)
+    ├── Safety    → curated cyber copy (+ OpenRouter scam check)
+    └── Stack     → curated tool catalogue (overlap math in-process)
+    ▼
+Cloudflare Workers (@sveltejs/adapter-cloudflare)
+    bindings: DB (D1), BUCKET (R2), EMAIL  — available, not required by current MVP
+```
 
-- **Plain settings** (not secret) for the live app are in `wrangler.jsonc` (`"vars"`), and the build
-  command is in `.github/workflows/deploy.yml`: change them with a commit, like any other code.
-- **On your laptop** the app uses `.env.development`, committed, with laptop-safe values: the
-  app's address `http://localhost:8787`, and email over SMTP to
-  [Mailpit](https://mailpit.axllent.org) (run `npx mailpit`, read mail at `http://localhost:8025`).
-- **Secrets** are on your project's page in the hack day app, in the Environment section, for
-  people with full access (and organisers). It lists every secret the app uses, including the ones the hack day
-  set: your LLM key (`OPENROUTER_API_KEY`) and the Cloudflare deploy token and account id.
-  Add, change or remove your own; change the hack day's, or reset them to their original value.
-  Each secret goes into the live app (the Worker) straight away, with no deploy: the app reads
-  it while it runs, through `src/env.ts`. Secrets never go into this repo or the build. The only
-  ones on GitHub are the deploy token and account id, in this repo's `production` environment,
-  which only `main` can deploy from: `.github/workflows/deploy.yml` reads them by name in its
-  Deploy step and nowhere else, and a workflow on any other branch gets neither.
-  Names your app or its build already use are refused (bindings like `DB`, plain settings like
-  `SITE_URL`, and names starting `GITHUB_`, `CLOUDFLARE_` or `WRANGLER_`, `NODE_OPTIONS` and
-  similar).
-- **Secrets on your laptop**: tick "Use in local dev" on a secret (the LLM key is ticked already)
-  and copy the block from the project page into a file called `.env.development.local` here. It
-  wins over `.env.development` in both `pnpm dev` and `pnpm preview` (which makes an empty one if
-  you have none), and git ignores it. **Never commit it, or paste a secret into the doc or a chat: this repository is
-  public.**
+**Stack:** SvelteKit 3 · Svelte 5 · TypeScript · Vite · Cloudflare Workers · OpenRouter (OpenAI-compatible).
 
-Read secrets in server code only (under `src/lib/server/`, or `+page.server.ts`), from
-`$app/env/private`, so they never reach a browser. They are read when the app runs, not when it
-builds.
+Server-only code lives under `src/lib/server/` or `+page.server.ts`. Secrets are read from `$app/env/private` at **runtime**, never baked into the client bundle.
 
-The LLM key works with any model on [openrouter.ai/models](https://openrouter.ai/models) through
-the OpenAI-compatible API at `https://openrouter.ai/api/v1`. Set `OPENROUTER_MODEL` to pick one;
-the default, `openrouter/auto`, lets OpenRouter choose. The whole project shares its credit, and
-it stops working 72 hours after the event starts.
+---
 
-The key is for your app to use while it runs, for its AI features. It isn't for coding agents or
-other AI tools that help you write the code (Claude Code, Cursor, Copilot and so on): use your own
-for those.
+## Product modules
 
-## Your app's database, files and email
+### 1. Peers — `/peers`
 
-When the hack day app made this repo, it gave your app its own Cloudflare resources, named after
-the repo, and wrote them into `wrangler.jsonc`. Keep the binding names; your code reaches them
-through `platform.env` (in SvelteKit, `event.platform.env`):
+1. Resolve a **focus charity** by number or name.  
+2. Infer purpose tags from description / keywords.  
+3. Geocode the user’s postcode.  
+4. Score a **local seed set** by tag overlap, distance, and income band.  
+5. Return ranked peers for partnership / benchmarking.
 
-| Binding  | What                                                                                                                                                  |
-| -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `DB`     | A [D1](https://developers.cloudflare.com/d1/) (SQLite) database                                                                                       |
-| `BUCKET` | An [R2](https://developers.cloudflare.com/r2/) bucket for files                                                                                       |
-| `EMAIL`  | [Sending email](https://developers.cloudflare.com/email-routing/email-workers/send-email-workers/) from `<this-repo-name>@poteris.dev`, and only that |
+| Step | Source | Real? |
+| --- | --- | --- |
+| Charity profile by number/name | [Find that Charity](https://findthatcharity.uk/) (`/orgid/GB-CHC-{n}.json`, `/reconcile`) | **Yes — live public API** |
+| Postcode → lat/lng | [postcodes.io](https://postcodes.io/) | **Yes — live API** |
+| Suggested peer list | `src/lib/data/peers.ts` | **Curated seed** (mix of public-style entries + labelled demos) |
 
-Mail sent to `<this-repo-name>@poteris.dev` is passed to the app's Worker (its `email` handler).
+> Peers does **not** scan the full Charity Commission register for every nearby org. The seed is sized for a reliable hack-day demo. Extending it: enlarge `PEERS` or pipe in open data dumps / the Commission API.
 
-**Scheduled jobs:** your app may have at most **3** cron triggers (`"triggers": { "crons": [...] }`
-in `wrangler.jsonc`). A deploy with more is refused, with a message saying why. The hack day app
-also checks your deployed app: more than 3 shows to your project and the organisers, who may pause
-your deploys.
+### 2. Rules — `/guidance`
 
-**Keep your own bindings.** The hack day app checks what your deployed app is bound to. If it is
-bound to another database or bucket, sends email as another address, or uses other Cloudflare
-services, its deploys are paused until an organiser unpauses them.
+- Curated cards: **Must do** vs **Board can decide** (+ “ask next”).  
+- Light **onboarding timeline** for new trustees.  
+- Optional **plain-English explainer** via OpenRouter (server-side).
 
-## Where things are
+Content: `src/lib/data/guidance.ts`, `src/lib/data/onboarding.ts`.
 
-| Path                           | What                                                                               |
-| ------------------------------ | ---------------------------------------------------------------------------------- |
-| `src/routes/+page.svelte`      | The page                                                                           |
-| `src/routes/+page.server.ts`   | The form action that calls the LLM, and its prompt                                 |
-| `src/lib/server/llm.ts`        | The OpenRouter call (server-only, so the key never reaches the browser)            |
-| `src/env.ts`                   | Environment variables the app reads                                                |
-| `.env.development`             | Settings for your laptop (secrets go in `.env.development.local`, never committed) |
-| `.github/workflows/deploy.yml` | Build and deploy on every push to `main`                                           |
+### 3. Safety — `/safety`
 
-Add a page by adding a folder under `src/routes/` with a `+page.svelte` in it. Code under
-`src/lib/server/` can only run on the server.
+- Five trustee-ready cyber actions.  
+- Plain IT-provider questions with good-answer / red-flag guidance.  
+- **Scam Spotter:** paste a redacted message → short LLM walkthrough.
+
+Content: `src/lib/data/cyber.ts`. Soft guard rejects obvious full card numbers.
+
+### 4. Stack — `/stack`
+
+- Checklist of common charity tools.  
+- Overlap detection when two tools in the same job are ticked.  
+- Discount / watch-out hints (points people at [Charity Digital](https://www.charitydigital.org.uk/) — does not scrape it).
+
+Content: `src/lib/data/stack.ts`.
+
+---
+
+## Repository map
+
+```
+src/
+  app.css                 # Design system (tokens, layout, motion)
+  app.html
+  env.ts                  # Env var schema (OPENROUTER_*, SITE_URL, SMTP_URL)
+  lib/
+    data/                 # Curated content + peer seed (no personal data)
+      peers.ts
+      guidance.ts
+      onboarding.ts
+      cyber.ts
+      stack.ts
+    server/
+      llm.ts              # OpenRouter chat completions (server-only)
+      charity.ts          # Find that Charity + postcodes + peer scoring
+  routes/
+    +layout.svelte        # Shell, nav
+    +page.svelte          # Home hub
+    peers/                # Peer finder
+    guidance/             # Rules + onboarding + explainer
+    safety/               # Cyber + scam spotter
+    stack/                # Tech stack optimiser
+wrangler.jsonc            # Worker name, D1/R2/email bindings, vars
+.github/workflows/deploy.yml
+.env.development          # Laptop-safe non-secrets (committed)
+.env.development.local    # Secrets — gitignored
+```
+
+Add a page: create `src/routes/<name>/+page.svelte` (+ optional `+page.server.ts`).
+
+---
+
+## Data & safety rules
+
+Followed for the hack day and for anyone forking this:
+
+| Rule | Practice in this repo |
+| --- | --- |
+| No real personal data | Seed + public register fields only |
+| Don’t send confidential charity info to an LLM without agreement | Prompts ask for redacted / generic situations |
+| Secrets never in git / chat / slides | `.env.development.local` gitignored; LLM key only in Worker / local env |
+| OpenRouter key = **app runtime only** | Not for Cursor / Copilot / coding agents — use your own keys there |
+| Public repo, OSI licence | AGPL-3.0-or-later |
+
+---
+
+## Environment & secrets
+
+| Name | Where | Purpose |
+| --- | --- | --- |
+| `OPENROUTER_API_KEY` | Project Environment → Worker + local `.env.development.local` | LLM features |
+| `OPENROUTER_MODEL` | `wrangler.jsonc` `vars` / `.env.development` | Default `openrouter/auto` |
+| `SITE_URL` | `.env.development` locally | App URL (emails, absolute links) |
+| `SMTP_URL` | `.env.development` locally | Mailpit in dev (`smtp://localhost:1025`) |
+| `CLOUDFLARE_*` | GitHub `production` environment | Deploy only (not in app code) |
+
+Read secrets **only** in server code via `$app/env/private` (declared in `src/env.ts`).
+
+LLM helper: `src/lib/server/llm.ts` → `https://openrouter.ai/api/v1/chat/completions`.
+
+---
+
+## Cloudflare bindings
+
+Provisioned by the hack day app (keep binding names):
+
+| Binding | Service | Used by MVP? |
+| --- | --- | --- |
+| `DB` | D1 SQLite | Not yet — free for saved searches / audit logs |
+| `BUCKET` | R2 files | Not yet |
+| `EMAIL` | Send as `hd1-charity-toolkit@poteris.dev` | Not yet |
+
+Keep `workers_dev: false` in `wrangler.jsonc`. Max **3** cron triggers.
+
+Access bindings in server handlers via `event.platform.env`.
+
+---
+
+## Collaboration & deploy
+
+1. Branch → PR (anyone on the project).  
+2. Only full-access members merge / push `main`.  
+3. `main` runs `.github/workflows/deploy.yml` → Worker `hd1-charity-toolkit`.  
+4. Read PRs carefully: `main` deploys with live secrets.
+
+---
+
+## Extending (engineer backlog)
+
+High-value next steps if you continue after the hack day:
+
+1. **Peers:** replace / augment `PEERS` with Charity Commission open data or Find that Charity bulk search; cache profiles in D1.  
+2. **Rules:** load official CC guidance snippets behind citations; version the card set.  
+3. **Safety:** store “last reviewed” checklist state in D1 per org (still no PII).  
+4. **Stack:** import a Charity Digital offer CSV periodically into `stack.ts` or D1.  
+5. **Auth:** optional magic-link for a charity workspace (email binding).
+
+---
+
+## Demo script (5 minutes)
+
+1. **Home** — one hub, four modules.  
+2. **Peers** — try “Red Cross near E2” → live focus profile + seeded peers.  
+3. **Rules** — open a must-do / can-decide card; optional explainer.  
+4. **Safety** — skim five actions; paste a **made-up** invoice into Scam Spotter.  
+5. **Stack** — tick Google + Microsoft + Zoom → overlaps + discount hints.
+
+---
 
 ## After the event
 
-Apps on hack day hosting may be taken down after the event, and the project's LLM key stops
-working. To keep going, fork this repository to your own account.
+- Hack day hosting and the shared LLM key may stop.  
+- Fork to your own account and attach your own OpenRouter / Cloudflare project to keep running.
+
+---
 
 ## Licence
 
-GNU Affero General Public License v3.0 or later (AGPL-3.0): anyone, charities included, can use
-and build on what you make, and anyone who runs a changed version as a web app has to share their
-changes too. See `LICENSE`. The hack day terms ask for an open source licence approved by the Open
-Source Initiative (https://opensource.org/licenses), so you can switch to another one of those.
+GNU Affero General Public License v3.0 or later — see `LICENSE`. Charities (and anyone else) may use and build on this; if you run a modified version as a network service, you must share your changes under AGPL.
