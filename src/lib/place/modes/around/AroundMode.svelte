@@ -1,20 +1,24 @@
 <script lang="ts">
 	/**
 	 * "Around me": charities (registered addresses), community assets and Open Sessions services
-	 * near the workspace's location. Publishes clustered point layers as owner `around` and
-	 * clears them when the mode unmounts. Every map view has a table alternative.
+	 * near the workspace's location, all from real London data. Publishes clustered point layers
+	 * as owner `around` and clears them when the mode unmounts. Every map view has a table
+	 * alternative listing every row.
 	 */
 	import { onDestroy, untrack } from 'svelte';
 	import { place } from '#lib/place/state.svelte.js';
-	import IllustrativeBadge from '#lib/place/ui/IllustrativeBadge.svelte';
 	import ProvenanceNote from '#lib/place/ui/ProvenanceNote.svelte';
+	import type { Provenance } from '#lib/place/types.js';
 	import {
 		buildLayers,
 		countByType,
+		DEFAULT_HIDDEN_TYPES,
 		filterByText,
 		filterItems,
 		formatKm,
+		GROUP_BY_ID,
 		GROUPS,
+		MAP_POINT_LIMIT,
 		OWNER,
 		RADIUS_PARAM,
 		radiusOptions,
@@ -33,10 +37,6 @@
 		fetchCharitiesNear,
 		fetchCommunityAssetsNear,
 		fetchServicesNear,
-		ILLUSTRATIVE_ASSETS,
-		ILLUSTRATIVE_LOCAL_CHARITIES,
-		ILLUSTRATIVE_SERVICES,
-		registeredAddressProvenance,
 		type AroundResult,
 		type CharitiesResult
 	} from './data.js';
@@ -63,7 +63,7 @@
 		assets: true,
 		services: true
 	});
-	let hiddenTypes = $state<string[]>([]);
+	let hiddenTypes = $state<string[]>([...DEFAULT_HIDDEN_TYPES]);
 	let text = $state('');
 	let showTable = $state(false);
 	let sortKey = $state<SortKey>('distance');
@@ -109,8 +109,19 @@
 		...(assets?.items ?? []),
 		...(services?.items ?? [])
 	]);
-	/** Counts next to each type checkbox: radius and text filter only. */
-	const typeCounts = $derived(countByType(filterByText(allItems, text)));
+	/**
+	 * Counts next to each type checkbox: radius and text filter only. Without a text filter they
+	 * come from every row in the radius, even when a very large radius truncated the list.
+	 */
+	const typeCounts = $derived.by(() => {
+		const counts = countByType(filterByText(allItems, text));
+		if (!text.trim()) {
+			for (const r of [charities, assets, services]) {
+				if (r?.truncated) Object.assign(counts, r.countsByType);
+			}
+		}
+		return counts;
+	});
 	const visible = $derived(filterItems(allItems, { groups: groupOn, hiddenTypes, text }));
 	const shownByGroup = $derived(
 		Object.fromEntries(
@@ -120,13 +131,10 @@
 	const rows = $derived(sortItems(visible, sortKey, sortDir));
 	const hasWorkspaceCharities = $derived(!!place.context.focus || place.context.peers.length > 0);
 
-	const provenanceByGroup = $derived({
-		charities: charities?.provenance ?? [
-			registeredAddressProvenance(),
-			ILLUSTRATIVE_LOCAL_CHARITIES
-		],
-		assets: [ILLUSTRATIVE_ASSETS],
-		services: [ILLUSTRATIVE_SERVICES]
+	const provenanceByGroup = $derived<Record<AroundGroup, Provenance[]>>({
+		charities: charities?.provenance ?? [],
+		assets: assets?.provenance ?? [],
+		services: services?.provenance ?? []
 	});
 
 	$effect(() => {
@@ -135,10 +143,10 @@
 			radiusKm,
 			items: visible,
 			provenance: {
-				registered: provenanceByGroup.charities[0],
-				localCharities: ILLUSTRATIVE_LOCAL_CHARITIES,
-				assets: ILLUSTRATIVE_ASSETS,
-				services: ILLUSTRATIVE_SERVICES
+				registered: charities?.workspaceProvenance ?? [],
+				nearbyCharities: charities?.nearbyProvenance ?? [],
+				assets: provenanceByGroup.assets,
+				services: provenanceByGroup.services
 			}
 		});
 		untrack(() => place.setLayers(OWNER, layers));
@@ -147,10 +155,14 @@
 	onDestroy(() => place.clearLayers(OWNER));
 
 	function groupCountText(g: AroundGroup): string {
+		const result = results[g];
 		if (failed[g]) return 'No data';
-		if (!results[g]) return loading ? 'Loading' : 'No data';
+		if (!result) return loading ? 'Loading' : 'No data';
 		if (!groupOn[g]) return 'Hidden';
-		return `${nf.format(shownByGroup[g])} shown`;
+		const shown = shownByGroup[g];
+		return shown === result.total
+			? `${nf.format(shown)} shown`
+			: `${nf.format(shown)} of ${nf.format(result.total)} shown`;
 	}
 
 	function pickRadius(km: number, fromWorkspace: boolean) {
@@ -179,7 +191,8 @@
 		if (i.locationKind === 'registered_address') return REGISTERED_ADDRESS_CAVEAT;
 		if (i.locationKind === 'service_location')
 			return `Service location · run by: ${i.operator ?? 'No data'}`;
-		return `Run by: ${i.operator ?? 'No data'}`;
+		if (i.operator !== undefined) return `Run by: ${i.operator ?? 'No data'}`;
+		return GROUP_BY_ID[i.group].caveat;
 	}
 
 	const columns: { key: SortKey; label: string }[] = [
@@ -196,7 +209,6 @@
 			<p class="kicker">Around me</p>
 			<h2 id="around-title">Near {centre.label}</h2>
 		</div>
-		<IllustrativeBadge />
 	</header>
 
 	<p class="muted note">
@@ -209,7 +221,8 @@
 			No location set, so this view is centred on central London. Search a postcode or pick a
 			charity in the workspace to centre it.
 		{/if}
-		Your charity and matched peers are real; everything else here is illustrative.
+		Charities appear at their registered address, which is often a head office rather than where they
+		work.
 	</p>
 
 	<div class="radius" role="group" aria-label="Radius">
@@ -249,7 +262,6 @@
 					<input type="checkbox" bind:checked={groupOn[g.id]} />
 					<span>{g.label}</span>
 				</label>
-				{#if g.id !== 'charities'}<IllustrativeBadge compact />{/if}
 			</legend>
 			<p class="caveat">{g.caveat}.</p>
 
@@ -270,7 +282,6 @@
 								aria-hidden="true"
 							></span>
 							<span class="type-label">{t.label}</span>
-							{#if t.id === 'local_charity'}<IllustrativeBadge compact />{/if}
 						</label>
 						<span class="n">
 							{failed[g.id] || !result ? 'No data' : nf.format(typeCounts[t.id] ?? 0)}
@@ -286,7 +297,22 @@
 				</p>
 			{/if}
 
+			{#if groupOn[g.id] && shownByGroup[g.id] > MAP_POINT_LIMIT}
+				<p class="muted small">
+					The map draws the nearest {nf.format(MAP_POINT_LIMIT)}; the table lists all {nf.format(
+						shownByGroup[g.id]
+					)}.
+				</p>
+			{/if}
+
 			{#if g.id === 'charities'}
+				{#if result && !failed.charities && hiddenTypes.includes('national_charity') && typeCounts.national_charity > 0}
+					<p class="muted small">
+						{nf.format(typeCounts.national_charity)} national
+						{typeCounts.national_charity === 1 ? 'charity is' : 'charities are'} hidden: they are registered
+						here but operate throughout England and Wales. Tick the box above to show them.
+					</p>
+				{/if}
 				{#if !hasWorkspaceCharities}
 					<p class="muted small">
 						Search for a charity in the workspace to see it and its matched peers here.
@@ -309,6 +335,13 @@
 				{/if}
 			{/if}
 
+			{#if g.id === 'services'}
+				<p class="muted small">
+					Open Sessions lists physical activity sessions (sport, dance, walking and similar), not
+					every service in the area.
+				</p>
+			{/if}
+
 			{#if g.id === 'services' && services && !failed.services && services.total === 0}
 				<p class="muted small">
 					No services found within {formatKm(radiusKm)}. A gap in the directory is not the same as a
@@ -320,7 +353,9 @@
 				<p class="error small">Could not load {g.label.toLowerCase()}. Counts show No data.</p>
 			{/if}
 
-			<ProvenanceNote provenance={provenanceByGroup[g.id]} />
+			{#if provenanceByGroup[g.id].length}
+				<ProvenanceNote provenance={provenanceByGroup[g.id]} />
+			{/if}
 		</fieldset>
 	{/each}
 
@@ -341,7 +376,8 @@
 			<table>
 				<caption>
 					Places within {formatKm(radiusKm)} of {centre.label}: {nf.format(rows.length)}
-					{rows.length === 1 ? 'row' : 'rows'}. Illustrative rows are marked.
+					{rows.length === 1 ? 'row' : 'rows'}. Charity locations are registered addresses, not
+					service locations.
 				</caption>
 				<thead>
 					<tr>
@@ -369,13 +405,11 @@
 							</td>
 							<td>
 								{TYPE_BY_ID[row.type]?.label ?? row.type}
+								{#if row.detail}<small>{row.detail}</small>{/if}
 								<small>{locationNote(row)}</small>
 							</td>
 							<td class="num">{formatKm(row.distanceKm)}</td>
-							<td>
-								{row.sourceLabel}
-								{#if row.illustrative}<IllustrativeBadge compact />{/if}
-							</td>
+							<td>{row.sourceLabel}</td>
 						</tr>
 					{:else}
 						<tr><td colspan="4" class="muted">Nothing matches these filters.</td></tr>
