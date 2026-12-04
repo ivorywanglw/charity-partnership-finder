@@ -819,7 +819,7 @@
 					{/each}
 				</select>
 				<button class="accent search-btn" disabled={busy}
-					>{busy ? '…' : 'Search'}</button
+					>{busy ? 'Searching…' : 'Search'}</button
 				>
 				<button
 					type="button"
@@ -959,8 +959,7 @@
 	{#snippet fundingNextStep()}
 		<aside class="funding-next" aria-label="Find funding for your work">
 			<div>
-				<p class="kicker">YOUR NEXT STEP · FUNDERS</p>
-				<h2>See who could support your work</h2>
+								<h2>See who could support your work</h2>
 				<p class="muted">
 					Explore funding programmes for {data.focus ? data.focus.name : 'your purpose'}
 					{#if fundingPeers.length} and see who has supported similar charities.{:else}.{/if}
@@ -1533,7 +1532,7 @@
 			{/if}
 		</section>
 	{:else if view === 'workspace' && !data.idle}
-		<section class="workspace">
+		<section class="workspace" class:loading={busy} aria-busy={busy}>
 			{#if data.focus}
 				<article class="focus">
 					<div class="focus-copy">
@@ -1795,10 +1794,10 @@
 			<div class="start-examples">
 				<p class="muted">Try an example</p>
 				<div class="example-row">
-					<a class="example" href="?q=food+poverty&postcode=E1+6AN">Food poverty · Whitechapel</a>
-					<a class="example" href="?q=refugees&postcode=N7+8DB">Refugee support · Islington</a>
-					<a class="example" href="?q=youth+mental+health&postcode=SE5+8AF">Youth mental health · Camberwell</a>
-					<a class="example" href="?q=older+people+loneliness&postcode=W12+7RJ">Loneliness in later life · Shepherd's Bush</a>
+					<a class="example" onclick={() => (busy = true)} href="?q=food+poverty&postcode=E1+6AN">Food poverty · Whitechapel</a>
+					<a class="example" onclick={() => (busy = true)} href="?q=refugees&postcode=N7+8DB">Refugee support · Islington</a>
+					<a class="example" onclick={() => (busy = true)} href="?q=youth+mental+health&postcode=SE5+8AF">Youth mental health · Camberwell</a>
+					<a class="example" onclick={() => (busy = true)} href="?q=older+people+loneliness&postcode=W12+7RJ">Loneliness in later life · Shepherd's Bush</a>
 				</div>
 			</div>
 		</section>
@@ -1896,13 +1895,13 @@
 		justify-content: space-between;
 		flex-wrap: wrap;
 		gap: 1rem;
-		padding: 1.2rem 1.4rem;
-		border: 1px solid #99d8cc;
+		padding: 0.85rem 1.1rem;
+		border: 1px solid var(--accent-line);
 		border-radius: var(--radius-lg);
-		background: linear-gradient(110deg, #e8f6ef, #f5faf5);
+		background: var(--accent-soft);
 	}
 	.funding-next > div { flex: 1 1 320px; }
-	.funding-next h2 { margin: 0.25rem 0 0.4rem; font-size: 1.5rem; }
+	.funding-next h2 { margin: 0 0 0.25rem; font-size: 1.15rem; }
 	.funding-next p { margin: 0; }
 	.funding-next .funding-selection { margin-top: 0.6rem; font-size: 0.75rem; color: var(--accent-ink); }
 	.compare > .funding-next { margin-bottom: 1rem; }
@@ -3567,5 +3566,15 @@
 	.example:focus-visible {
 		outline: 2px solid var(--focus);
 		outline-offset: 2px;
+	}
+	.workspace.loading {
+		opacity: 0.55;
+		pointer-events: none;
+		transition: opacity 200ms var(--ease);
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.workspace.loading {
+			transition: none;
+		}
 	}
 </style>
