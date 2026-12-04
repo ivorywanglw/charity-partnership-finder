@@ -8,6 +8,7 @@
 		TYPE_COLORS,
 		TYPE_LABELS,
 		countText,
+		funderNames,
 		nodeName,
 		radialLayout,
 		shortLabel,
@@ -59,9 +60,9 @@
 				class:far={e.degree === 2}
 			>
 				<title
-					>{nameOf(e.edge.source)} and {nameOf(e.edge.target)}: {countText(e.type, e.count)}. {STATUS_LABELS[
-						e.status
-					]}. {e.edge.evidence}.</title
+					>{nameOf(e.edge.source)} and {nameOf(e.edge.target)}: {countText(e.type, e.count)}{e.edge.funders?.length
+						? ` (${funderNames(e.edge.funders)})`
+						: ''}. {STATUS_LABELS[e.status]}. {e.edge.evidence}.</title
 				>
 			</line>
 		{/each}
