@@ -2251,7 +2251,7 @@
 
 	.dock-title {
 		display: block;
-		font-family: var(--font-sans);
+		font-family: var(--font-serif);
 		font-size: 1.02rem;
 		margin: 0.15rem 0 0.25rem;
 		line-height: 1.25;

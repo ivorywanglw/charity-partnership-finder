@@ -135,7 +135,7 @@
 	}
 
 	.node-title {
-		font-family: var(--font-sans);
+		font-family: var(--font-serif);
 		font-size: 1rem;
 		font-weight: 600;
 		color: var(--ink);

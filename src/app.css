@@ -1,8 +1,9 @@
-@import url('https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,500;6..72,600;6..72,700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap');
 
 :root {
-	--font-sans: 'Instrument Sans', ui-sans-serif, system-ui, sans-serif;
-	--font-mono: 'JetBrains Mono', ui-monospace, monospace;
+	--font-sans: 'Plus Jakarta Sans', sans-serif;
+	--font-serif: 'Newsreader', Georgia, serif;
+	--font-mono: ui-monospace, monospace;
 	--ink: #18181b;
 	--ink-soft: #3f3f46;
 	--ink-hover: #27272a;
@@ -37,7 +38,6 @@
 	font-synthesis: none;
 	text-rendering: optimizeLegibility;
 	-webkit-font-smoothing: antialiased;
-	font-feature-settings: 'ss01', 'cv11';
 }
 
 *,
@@ -87,9 +87,9 @@ h1,
 h2,
 h3,
 .wordmark {
-	font-family: var(--font-sans);
+	font-family: var(--font-serif);
 	font-weight: 600;
-	letter-spacing: -0.015em;
+	letter-spacing: -0.02em;
 	line-height: 1.15;
 	margin: 0;
 	color: var(--ink);
