@@ -94,7 +94,6 @@
 		{#if tab === 'workspace'}
 			<header class="panel-head">
 				<div>
-					<p class="kicker">Workspace</p>
 					<h2>Search defaults</h2>
 					<p class="lede">
 						Applied to quick chips and empty filters. Saved in this browser only.
@@ -165,13 +164,6 @@
 							<option value={3}>3 peers (default)</option>
 						</select>
 					</label>
-					<label class="field"
-						>Trustees default view
-						<select bind:value={settings.defaultTrusteeMode}>
-							<option value="people">People → charities</option>
-							<option value="charities">Charities → people</option>
-						</select>
-					</label>
 				</div>
 			</section>
 
@@ -232,7 +224,6 @@
 					<p>Partnership briefs, model status and map defaults.</p>
 				</div>
 				<div class="status-card" class:ready={data.aiReady}>
-					<p class="kicker">OpenRouter status</p>
 					<p>
 						<strong>{data.aiReady ? 'Configured' : 'Not configured'}</strong>
 						<span class="muted"> · model <code>{data.aiModel}</code></span>
@@ -290,7 +281,6 @@
 		{:else if tab === 'organisation'}
 			<header class="panel-head">
 				<div>
-					<p class="kicker">Organisation</p>
 					<h2>Charity profile</h2>
 					<p class="lede">
 						Used as context for searches, exports and your account menu. Stored locally in
@@ -371,7 +361,6 @@
 				</div>
 				{#if settings.orgName || settings.orgPostcode}
 					<div class="preview">
-						<p class="kicker">Preview</p>
 						<p>
 							<strong>{settings.orgName || 'Your organisation'}</strong>
 							{#if settings.orgNumber}
@@ -389,7 +378,6 @@
 		{:else if tab === 'account'}
 			<header class="panel-head">
 				<div>
-					<p class="kicker">Account</p>
 					<h2>Admin workspace</h2>
 					<p class="lede">
 						This demo runs as <code>admin</code> with no sign-in. Use Organisation and Workspace
@@ -431,7 +419,6 @@
 		{:else}
 			<header class="panel-head">
 				<div>
-					<p class="kicker">Privacy</p>
 					<h2>Data &amp; storage</h2>
 					<p class="lede">What this demo stores, and how to clear it.</p>
 				</div>
@@ -476,7 +463,7 @@
 		width: 100%;
 		display: grid;
 		grid-template-columns: 17.5rem minmax(0, 1fr);
-		background: linear-gradient(180deg, #e8f3ef 0%, #eef7f4 40%, #f4faf8 100%);
+		background: var(--surface);
 	}
 
 	.side {
@@ -572,7 +559,7 @@
 	}
 
 	.side-nav button:hover {
-		background: rgba(15, 118, 110, 0.08);
+		background: rgba(22, 101, 52, 0.08);
 		color: var(--ink);
 	}
 
@@ -710,14 +697,14 @@
 		padding: 0.85rem 0.95rem;
 		border-radius: 0.65rem;
 		border: 1px solid var(--line);
-		background: #f8fcfa;
+		background: var(--surface-2);
 		display: grid;
 		gap: 0.2rem;
 	}
 
 	.status-card.ready {
-		border-color: #a7f3d0;
-		background: #ecfdf5;
+		border-color: var(--accent-line);
+		background: var(--accent-soft);
 	}
 
 	.status-card p {
@@ -749,7 +736,7 @@
 		padding: 0.75rem 0.85rem;
 		border: 1px solid var(--line);
 		border-radius: 0.65rem;
-		background: #f8fcfa;
+		background: var(--surface-2);
 		cursor: pointer;
 	}
 
@@ -792,7 +779,7 @@
 		padding: 0.85rem 0.95rem;
 		border-radius: 0.65rem;
 		border: 1px dashed var(--line-strong);
-		background: #f7fcfa;
+		background: var(--surface-2);
 		display: grid;
 		gap: 0.2rem;
 	}
@@ -809,7 +796,7 @@
 		padding: 0.85rem 0.95rem;
 		border: 1px solid var(--line);
 		border-radius: 0.65rem;
-		background: #f8fcfa;
+		background: var(--surface-2);
 	}
 
 	.account-meta {
@@ -892,7 +879,7 @@
 		border-radius: 0.85rem;
 		background: rgba(255, 255, 255, 0.92);
 		backdrop-filter: blur(10px);
-		box-shadow: 0 10px 30px rgba(15, 47, 44, 0.08);
+		box-shadow: 0 10px 30px rgba(24, 24, 27, 0.08);
 	}
 
 	.save-note {
@@ -908,8 +895,8 @@
 	}
 
 	.banner.ok {
-		background: #ecfdf5;
-		border: 1px solid #a7f3d0;
+		background: var(--accent-soft);
+		border: 1px solid var(--accent-line);
 		color: #065f46;
 	}
 
@@ -939,7 +926,7 @@
 	}
 
 	.accent:hover {
-		background: #0d9488;
+		background: var(--accent-hover);
 	}
 
 	.secondary {

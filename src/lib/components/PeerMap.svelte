@@ -30,9 +30,9 @@
 	let tileLayers: import('leaflet').TileLayer[] = [];
 
 	const colours = {
-		origin: '#1e293b',
-		focus: '#c2410c',
-		peer: '#0f766e'
+		origin: '#18181b',
+		focus: '#b45309',
+		peer: '#166534'
 	} as const;
 
 	function leafletApi(mod: typeof import('leaflet')) {
@@ -350,8 +350,8 @@
 	.region-btn {
 		appearance: none;
 		border: 1px solid transparent;
-		background: #f1f5f9;
-		color: var(--ink-soft, #334155);
+		background: var(--surface-2);
+		color: var(--ink-soft);
 		font: inherit;
 		font-size: 0.72rem;
 		font-weight: 650;
@@ -365,9 +365,9 @@
 	}
 
 	.region-btn:hover {
-		background: var(--accent-soft, #ccfbf1);
-		color: var(--accent-ink, #115e59);
-		border-color: #99f6e4;
+		background: var(--accent-soft);
+		color: var(--accent-ink);
+		border-color: var(--accent-line);
 	}
 
 	.map-status {
@@ -380,11 +380,9 @@
 		height: 100%;
 		width: 100%;
 		border-radius: 0.85rem;
-		border: 1px solid var(--line, #e2e8f0);
+		border: 1px solid var(--line, var(--line));
 		overflow: hidden;
-		background:
-			radial-gradient(520px 280px at 20% 10%, rgba(15, 118, 110, 0.08), transparent 60%),
-			#e8eef3;
+		background: var(--surface);
 		position: relative;
 		z-index: 0;
 		isolation: isolate;
@@ -431,7 +429,7 @@
 		box-shadow: 0 8px 24px rgba(15, 23, 42, 0.08);
 		font-size: 0.72rem;
 		font-weight: 650;
-		color: var(--mute, #64748b);
+		color: var(--mute, var(--mute));
 		pointer-events: none;
 	}
 
@@ -451,20 +449,20 @@
 	}
 
 	.swatch.origin {
-		background: #1e293b;
+		background: var(--ink);
 	}
 	.swatch.focus {
-		background: #c2410c;
+		background: var(--highlight);
 	}
 	.swatch.peer {
-		background: #0f766e;
+		background: var(--accent);
 	}
 
 	:global(.peer-map.leaflet-container) {
 		width: 100%;
 		height: 100%;
 		font: inherit;
-		background: #e8eef3;
+		background: var(--line);
 	}
 
 	:global(.peer-map .leaflet-control-zoom) {
@@ -480,20 +478,20 @@
 		height: 2rem !important;
 		line-height: 2rem !important;
 		font-size: 1rem !important;
-		color: #334155 !important;
+		color: var(--ink-soft) !important;
 		background: rgba(255, 255, 255, 0.94) !important;
-		border-bottom: 1px solid #e2e8f0 !important;
+		border-bottom: 1px solid var(--line) !important;
 	}
 
 	:global(.peer-map .leaflet-control-zoom a:hover) {
-		background: #f0fdfa !important;
-		color: #0f766e !important;
+		background: var(--surface-2) !important;
+		color: var(--accent) !important;
 	}
 
 	:global(.peer-map .leaflet-control-attribution) {
 		background: rgba(255, 255, 255, 0.78) !important;
 		backdrop-filter: blur(6px);
-		color: #64748b !important;
+		color: var(--mute) !important;
 		font-size: 0.65rem !important;
 		border-radius: 0.4rem 0 0 0;
 		padding: 0.15rem 0.4rem !important;
@@ -502,9 +500,9 @@
 
 	:global(.peer-map-popup .leaflet-popup-content-wrapper) {
 		border-radius: 0.75rem;
-		font-family: 'Plus Jakarta Sans', sans-serif;
+		font-family: var(--font-sans);
 		box-shadow: 0 14px 36px rgba(15, 23, 42, 0.16);
-		border: 1px solid #e2e8f0;
+		border: 1px solid var(--line);
 		padding: 0;
 	}
 
@@ -534,18 +532,18 @@
 		text-transform: uppercase;
 		padding: 0.12rem 0.4rem;
 		border-radius: 999px;
-		background: #f1f5f9;
+		background: var(--surface-2);
 		color: #475569;
 	}
 
 	:global(.peer-map-popup .pm-kind-peer) {
-		background: #ccfbf1;
-		color: #115e59;
+		background: var(--accent-soft);
+		color: var(--accent-ink);
 	}
 
 	:global(.peer-map-popup .pm-kind-focus) {
-		background: #ffedd5;
-		color: #9a3412;
+		background: var(--highlight-soft);
+		color: var(--highlight);
 	}
 
 	:global(.peer-map-popup .pm-title) {
@@ -557,7 +555,7 @@
 	:global(.peer-map-popup .pm-meta),
 	:global(.peer-map-popup .pm-purpose) {
 		margin: 0;
-		color: #64748b;
+		color: var(--mute);
 		font-size: 0.78rem;
 	}
 
@@ -567,7 +565,7 @@
 
 	:global(.peer-map-popup .pm-links a) {
 		font-weight: 650;
-		color: #0f766e;
+		color: var(--accent);
 		text-decoration: none;
 	}
 

@@ -36,7 +36,13 @@
 	let locating = $state(false);
 	let locateError = $state<string | null>(null);
 	let locateLabel = $state<string | null>(null);
-	let trusteeMode = $state<'people' | 'charities'>(DEFAULT_SETTINGS.defaultTrusteeMode);
+	let trusteeMode = $state<'people' | 'charities'>('charities');
+	// Trustee names are public register data but still personal data: hidden until asked for.
+	let showTrusteeNames = $state(false);
+	function trusteeLabel(name: string, index?: number) {
+		if (showTrusteeNames) return name;
+		return index == null ? 'A shared trustee' : `Trustee ${index + 1}`;
+	}
 	let trusteeQuery = $state('');
 	const REGISTERED_OPTIONS = [
 		{ id: '', label: 'Any age' },
@@ -132,8 +138,7 @@
 			if (!q) return true;
 			return (
 				b.name.toLowerCase().includes(q) ||
-				b.number.toLowerCase().includes(q) ||
-				b.trustees.some((t) => t.name.toLowerCase().includes(q))
+				b.number.toLowerCase().includes(q)
 			);
 		})
 	);
@@ -145,7 +150,7 @@
 		loaded.compareLimit = 3;
 		settings = loaded;
 		filtersOpen = !loaded.compactFilters;
-		trusteeMode = loaded.defaultTrusteeMode;
+		trusteeMode = 'charities';
 		purposeQuery = filters.q ?? '';
 		postcodeQuery = filters.postcode || loaded.orgPostcode || '';
 		if (!filters.postcode) {
@@ -577,7 +582,7 @@
 							>{(displayLabel ?? userName).slice(0, 1).toUpperCase()}</span
 						>
 						<span class="account-name">{displayLabel}</span>
-						<span class="account-caret" aria-hidden="true">▾</span>
+						<span class="account-caret chev down" aria-hidden="true"></span>
 					</button>
 					{#if accountMenuOpen}
 						<div class="account-dropdown" role="menu">
@@ -886,7 +891,6 @@
 		<section class="panel about">
 			<div class="panel-head">
 				<div>
-					<p class="kicker">Sources &amp; settings</p>
 					<h1>How this app works</h1>
 					<p class="lede">
 						Public UK register data end-to-end: search, score peers, map them, inspect trustees, and
@@ -980,7 +984,6 @@
 		<section class="panel trustees-panel">
 			<div class="panel-head trustees-head">
 				<div>
-					<p class="kicker">Governance</p>
 					<div class="trustees-title-row">
 						<h1>Trustee hierarchy</h1>
 						<p class="muted trustees-stats">
@@ -1022,27 +1025,19 @@
 				<div class="trustee-layout">
 					<aside class="trustee-tree-col">
 						<div class="trustee-toolbar">
-							<div class="mode-toggle" role="tablist" aria-label="Hierarchy mode">
-								<button
-									type="button"
-									role="tab"
-									class:on={trusteeMode === 'people'}
-									aria-selected={trusteeMode === 'people'}
-									onclick={() => (trusteeMode = 'people')}>People → charities</button
-								>
-								<button
-									type="button"
-									role="tab"
-									class:on={trusteeMode === 'charities'}
-									aria-selected={trusteeMode === 'charities'}
-									onclick={() => (trusteeMode = 'charities')}>Charities → people</button
-								>
-							</div>
+							<label class="names-toggle">
+								<input type="checkbox" bind:checked={showTrusteeNames} />
+								<span>Show trustee names</span>
+							</label>
+							<p class="names-note muted">
+								Names come from the public register. Shared trustees are matched by name, so two
+								different people with the same name can look like one.
+							</p>
 							<input
 								class="trustee-filter"
 								bind:value={trusteeQuery}
-								placeholder="Filter name or number…"
-								aria-label="Filter trustees"
+								placeholder="Filter charity name or number…"
+								aria-label="Filter charities"
 							/>
 						</div>
 
@@ -1058,7 +1053,7 @@
 											onclick={() => openTrustee(person.id)}
 										>
 											<span class="tree-chevron" aria-hidden="true"
-												>{selectedTrusteeId === person.id ? '▾' : '▸'}</span
+												></span
 											>
 											<span class="tree-title">{person.name}</span>
 											{#if person.chairSomewhere}<span class="badge chair">Chair</span>{/if}
@@ -1101,14 +1096,14 @@
 											onclick={() => openBoard(board.id)}
 										>
 											<span class="tree-chevron" aria-hidden="true"
-												>{selectedBoardId === board.id ? '▾' : '▸'}</span
+												></span
 											>
 											<span class="tree-title">{board.name}</span>
 											<span class="badge">{board.trustees.length}</span>
 										</button>
 										{#if selectedBoardId === board.id}
 											<ul class="tree-children">
-												{#each board.trustees as person}
+												{#each board.trustees as person, i}
 													{@const tid = trusteeIdFromName(person.name)}
 													{@const node = trusteeGraph.trustees.find((t) => t.id === tid)}
 													<li>
@@ -1118,10 +1113,10 @@
 															class:on={selectedTrusteeId === tid && trusteePick === 'person'}
 															onclick={() => openTrustee(tid)}
 														>
-															<span class="tree-title">{person.name}</span>
+															<span class="tree-title">{trusteeLabel(person.name, i)}</span>
 															{#if person.chair}<span class="badge chair">Chair</span>{/if}
 															{#if node && node.charities.length > 1}
-																<span class="badge shared"
+																<span class="badge shared" title="Matched by name"
 																	>+{node.charities.length - 1} other</span
 																>
 															{/if}
@@ -1144,18 +1139,17 @@
 					<div class="trustee-detail">
 						{#if trusteePick === 'person' && selectedTrustee}
 							<div class="chart-head">
-								<p class="kicker">Hierarchy chart</p>
 								<h2>Trustee → charities</h2>
 								<p class="muted detail-lede">
-									{selectedTrustee.name} links to {selectedTrustee.charities.length} organisation{selectedTrustee
+									{trusteeLabel(selectedTrustee.name)} links to {selectedTrustee.charities.length} organisation{selectedTrustee
 										.charities.length === 1
 										? ''
-										: 's'} below. Click a charity card to open its board.
+										: 's'} below by name match, which may join different people with the same name. Click a charity card to open its board.
 								</p>
 							</div>
 							<TrusteeChart
 								rootKind="person"
-								rootTitle={selectedTrustee.name}
+								rootTitle={trusteeLabel(selectedTrustee.name)}
 								rootSubtitle={`${selectedTrustee.charities.length} linked charities in this search`}
 								rootBadges={[
 									...(selectedTrustee.chairSomewhere
@@ -1189,10 +1183,9 @@
 						{:else if trusteePick === 'board' && selectedBoard}
 							{@const peer = peerById.get(selectedBoard.id)}
 							<div class="chart-head">
-								<p class="kicker">Hierarchy chart</p>
 								<h2>Charity → trustees</h2>
 								<p class="muted detail-lede">
-									Board for {selectedBoard.name}. Click a person to see every charity they sit on.
+									Board for {selectedBoard.name}. Click a trustee to see other charities matched to the same name.
 								</p>
 								{#if peer?.purpose}
 									<p class="muted clamp-purpose">{peer.purpose.slice(0, 160)}</p>
@@ -1211,12 +1204,12 @@
 									.join(' · ')}
 								rootBadges={[{ label: 'Board', kind: 'default' as const }]}
 								activeChildId={selectedTrusteeId}
-								children={selectedBoard.trustees.map((person) => {
+								children={selectedBoard.trustees.map((person, i) => {
 									const tid = trusteeIdFromName(person.name);
 									const node = trusteeGraph.trustees.find((t) => t.id === tid);
 									return {
 										id: tid,
-										title: person.name,
+										title: trusteeLabel(person.name, i),
 										subtitle: [
 											person.appointment ? `Appointed ${person.appointment}` : null,
 											node && node.charities.length > 1
@@ -1242,11 +1235,10 @@
 							/>
 						{:else}
 							<div class="chart-head">
-								<p class="kicker">Hierarchy chart</p>
 								<h2>Pick a root node</h2>
 								<p class="muted detail-lede">
-									Select a person or charity on the left to draw the tree. Shared trustees are
-									highlighted first — they show one person branching to multiple charities.
+									Pick a charity on the left to chart its board. Possible shared trustees, matched
+									by name, are listed first.
 								</p>
 							</div>
 							{#if trusteeGraph.sharedCount}
@@ -1257,8 +1249,8 @@
 											class="overlap-preview"
 											onclick={() => openTrustee(person.id)}
 										>
-											<span class="kicker">Shared trustee</span>
-											<strong>{person.name}</strong>
+											<span class="muted">Possible shared trustee</span>
+											<strong>{trusteeLabel(person.name)}</strong>
 											<span class="muted">{person.charities.length} charities</span>
 											<span class="mini-branch" aria-hidden="true">
 												<span class="mini-root"></span>
@@ -1287,7 +1279,6 @@
 		<section class="panel compare">
 			<div class="panel-head">
 				<div>
-					<p class="kicker">Compare</p>
 					<h1>Side-by-side peers</h1>
 					<p class="muted">
 						Select up to 3 organisations (top 3 selected by default), then generate a partnership brief from public
@@ -1310,16 +1301,16 @@
 			{:else}
 				{#if compareSharedTrustees.length}
 					<div class="shared-trustees">
-						<p class="kicker">Shared trustees</p>
 						<p class="muted">
-							{compareSharedTrustees.length} person{compareSharedTrustees.length === 1 ? '' : 's'} on
-							2+ of the selected charities
+							{compareSharedTrustees.length} possible shared trustee{compareSharedTrustees.length === 1
+								? ''
+								: 's'} (matched by name) across the selected charities
 						</p>
 						<ul>
 							{#each compareSharedTrustees as person}
 								<li>
 									<button type="button" class="linkish" onclick={() => openTrustee(person.id)}
-										>{person.name}</button
+										>{trusteeLabel(person.name)}</button
 									>
 									<span class="muted"
 										>· {person.charities
@@ -1341,7 +1332,6 @@
 				{#if brief}
 					<article class="brief" class:llm={brief.source === 'llm'}>
 						<div class="brief-head">
-							<p class="kicker">{brief.source === 'llm' ? 'AI brief' : 'Brief'}</p>
 							<span class="muted">{brief.modelNote}</span>
 						</div>
 						<p class="brief-summary">{brief.summary}</p>
@@ -1426,7 +1416,6 @@
 			{#if data.focus}
 				<article class="focus">
 					<div class="focus-copy">
-						<p class="kicker">Your charity</p>
 						<h1>{data.focus.name}</h1>
 						<p class="muted clamp">{data.focus.description}</p>
 						<div class="tags">
@@ -1480,7 +1469,7 @@
 
 					<aside class="map-dock" aria-label="Selected peer">
 						<div class="dock-card inspect-dock">
-							<p class="kicker"
+							<p class="dock-label muted"
 								>{activePeer ? 'Selected' : data.focus && !activePeer ? 'Focus charity' : 'Top match'}</p
 							>
 							{#if mapSpotlight}
@@ -1669,7 +1658,7 @@
 		<p>
 			Public register data via
 			<a href="https://opencharities.uk/data" target="_blank" rel="noreferrer">OpenCharities</a>
-			· map geocodes via postcodes.io · no personal data
+			· map geocodes via postcodes.io · trustee names hidden unless you choose to show them
 		</p>
 	</footer>
 </div>
@@ -1679,6 +1668,7 @@
 		min-height: 100vh;
 		display: grid;
 		grid-template-rows: auto auto 1fr auto;
+		grid-template-columns: minmax(0, 1fr);
 		width: min(1480px, calc(100% - 1.5rem));
 		margin: 0 auto;
 		padding: 0.85rem 0 1.25rem;
@@ -1695,7 +1685,7 @@
 		justify-content: space-between;
 		gap: 0.75rem 1.25rem;
 		padding: 0.85rem 1rem;
-		background: linear-gradient(135deg, #f7fcfa 0%, #eaf7f2 55%, #f3faf7 100%);
+		background: var(--surface);
 		border: 1px solid var(--line);
 		border-radius: var(--radius-lg);
 		box-shadow: var(--shadow);
@@ -1740,7 +1730,10 @@
 		display: flex;
 		gap: 0.15rem;
 		padding: 0.15rem;
-		background: rgba(15, 118, 110, 0.08);
+		max-width: 100%;
+		overflow-x: auto;
+		scrollbar-width: none;
+		background: var(--surface-2);
 		border-radius: var(--radius);
 		border: 1px solid var(--line);
 	}
@@ -1748,8 +1741,8 @@
 	.top-nav .ghost.on {
 		background: var(--surface-strong);
 		color: var(--accent-ink);
-		border: 1px solid #99f6e4;
-		box-shadow: 0 1px 2px rgba(15, 118, 110, 0.08);
+		border: 1px solid var(--accent-line);
+		box-shadow: 0 1px 2px rgba(22, 101, 52, 0.08);
 	}
 
 	.top-actions {
@@ -1772,7 +1765,7 @@
 		padding: 0.22rem 0.55rem 0.22rem 0.25rem;
 		border: 1px solid var(--line-strong);
 		border-radius: 999px;
-		background: linear-gradient(180deg, #ffffff, #f0fdfa);
+		background: var(--surface);
 		color: var(--ink);
 		font: inherit;
 		font-size: 0.84rem;
@@ -1782,8 +1775,8 @@
 
 	.account-trigger:hover,
 	.account-trigger[aria-expanded='true'] {
-		border-color: #99f6e4;
-		box-shadow: 0 0 0 3px rgba(15, 118, 110, 0.1);
+		border-color: var(--accent-line);
+		box-shadow: 0 0 0 3px rgba(22, 101, 52, 0.1);
 	}
 
 	.account-avatar {
@@ -1818,7 +1811,7 @@
 		border: 1px solid var(--line);
 		border-radius: var(--radius-lg);
 		background: #fff;
-		box-shadow: 0 16px 40px rgba(15, 47, 44, 0.18);
+		box-shadow: 0 16px 40px rgba(24, 24, 27, 0.18);
 		z-index: 5200;
 		animation: fade-up 180ms var(--ease) both;
 	}
@@ -1864,7 +1857,7 @@
 	.account-dropdown button:hover,
 	.account-dropdown form button:hover,
 	.account-dropdown .menu-link:hover {
-		background: #f0fdfa;
+		background: var(--surface-2);
 		color: var(--accent-ink);
 	}
 
@@ -1955,7 +1948,7 @@
 
 	.locate-btn:hover:not(:disabled) {
 		background: var(--accent-soft);
-		border-color: #99f6e4;
+		border-color: var(--accent-line);
 	}
 
 	.locate-error {
@@ -2001,7 +1994,7 @@
 		border: 1px solid var(--line);
 		border-radius: var(--radius);
 		background: #fff;
-		box-shadow: 0 16px 36px rgba(15, 47, 44, 0.18);
+		box-shadow: 0 16px 36px rgba(24, 24, 27, 0.18);
 		max-height: 16rem;
 		overflow: auto;
 	}
@@ -2029,7 +2022,7 @@
 
 	.purpose-option:hover,
 	.purpose-option.on {
-		background: #f0fdfa;
+		background: var(--surface-2);
 		color: var(--accent-ink);
 	}
 
@@ -2163,7 +2156,7 @@
 		padding: 1rem 1.1rem;
 		margin-bottom: 0.85rem;
 		background: var(--focus-soft);
-		border: 1px solid #fed7aa;
+		border: 1px solid var(--highlight-line);
 		border-radius: var(--radius-lg);
 	}
 
@@ -2200,7 +2193,7 @@
 
 	.map-col,
 	.list-col {
-		background: linear-gradient(180deg, #f7fcfa 0%, #eef8f4 100%);
+		background: var(--surface);
 		border: 1px solid var(--line);
 		border-radius: var(--radius-lg);
 		padding: 0.85rem;
@@ -2212,7 +2205,7 @@
 		display: grid;
 		grid-template-rows: auto minmax(360px, 52vh) auto;
 		gap: 0.55rem;
-		background: linear-gradient(180deg, #f5fbf9 0%, #eaf6f2 100%);
+		background: var(--surface);
 		position: sticky;
 		top: 8.75rem;
 		z-index: 1;
@@ -2247,18 +2240,18 @@
 		padding: 0.65rem 0.7rem;
 		border: 1px solid var(--line);
 		border-radius: var(--radius);
-		background: linear-gradient(165deg, #ffffff 0%, #f3faf7 100%);
+		background: var(--surface);
 		min-width: 0;
 	}
 
 	.dock-card.inspect-dock {
-		background: linear-gradient(165deg, #ffffff 0%, #ecfeff 100%);
+		background: var(--surface);
 		border-color: #a5f3fc;
 	}
 
 	.dock-title {
 		display: block;
-		font-family: 'Newsreader', Georgia, serif;
+		font-family: var(--font-sans);
 		font-size: 1.02rem;
 		margin: 0.15rem 0 0.25rem;
 		line-height: 1.25;
@@ -2288,7 +2281,7 @@
 	}
 
 	.list-col {
-		background: linear-gradient(180deg, #f8fcfa 0%, #eef7f3 100%);
+		background: var(--surface);
 		max-height: calc(100vh - 7.5rem);
 		overflow: auto;
 		position: sticky;
@@ -2325,7 +2318,7 @@
 		padding: 0.75rem 0.7rem;
 		border: 1px solid var(--line);
 		border-radius: var(--radius);
-		background: linear-gradient(165deg, #ffffff 0%, #f3faf7 100%);
+		background: var(--surface);
 		cursor: pointer;
 		transition:
 			border-color 140ms var(--ease),
@@ -2334,9 +2327,9 @@
 	}
 
 	.peer:hover {
-		border-color: #99f6e4;
-		background: linear-gradient(165deg, #f0fdfa 0%, #e6f7f2 100%);
-		box-shadow: 0 6px 18px rgba(15, 118, 110, 0.1);
+		border-color: var(--accent-line);
+		background: var(--surface);
+		box-shadow: 0 6px 18px rgba(22, 101, 52, 0.1);
 	}
 
 	.peer:focus-visible {
@@ -2346,20 +2339,20 @@
 
 	.peer.active {
 		border-color: var(--accent);
-		background: linear-gradient(165deg, #e6fbf5 0%, #d5f5ee 100%);
-		box-shadow: 0 0 0 1px rgba(15, 118, 110, 0.22);
+		background: var(--accent-soft);
+		box-shadow: 0 0 0 1px rgba(22, 101, 52, 0.22);
 	}
 
 	.peer.picked {
 		border-color: #f59e0b;
-		background: linear-gradient(165deg, #fffbeb 0%, #ffedd5 100%);
+		background: var(--highlight-soft);
 	}
 
 	.peer.active.picked {
 		border-color: var(--accent);
 		box-shadow:
 			inset 3px 0 0 var(--focus),
-			0 0 0 1px rgba(15, 118, 110, 0.18);
+			0 0 0 1px rgba(22, 101, 52, 0.18);
 	}
 
 	.peer-rank {
@@ -2379,7 +2372,7 @@
 
 	.peer h3 {
 		font-size: 1rem;
-		font-family: 'Plus Jakarta Sans', sans-serif;
+		font-family: var(--font-sans);
 		font-weight: 700;
 		letter-spacing: -0.01em;
 	}
@@ -2455,7 +2448,7 @@
 	.track {
 		height: 0.34rem;
 		border-radius: 999px;
-		background: #e2e8f0;
+		background: var(--line);
 		overflow: hidden;
 	}
 
@@ -2466,20 +2459,20 @@
 	}
 
 	.purpose-fit .track i {
-		background: linear-gradient(90deg, #0f766e, #2dd4bf);
+		background: var(--accent);
 	}
 
 	.size-fit .track i {
-		background: linear-gradient(90deg, #0369a1, #38bdf8);
+		background: var(--accent);
 	}
 
 	.location-fit .track i {
-		background: linear-gradient(90deg, #b45309, #fb923c);
+		background: var(--accent);
 	}
 
 	.purpose-fit {
-		background: #f0fdfa;
-		border-color: #ccfbf1;
+		background: var(--surface-2);
+		border-color: var(--accent-soft);
 	}
 
 	.size-fit {
@@ -2488,8 +2481,8 @@
 	}
 
 	.location-fit {
-		background: #fff7ed;
-		border-color: #ffedd5;
+		background: var(--highlight-soft);
+		border-color: var(--highlight-soft);
 	}
 
 	.bench {
@@ -2541,39 +2534,39 @@
 	}
 
 	.act-map {
-		background: #f0fdfa;
+		background: var(--surface-2);
 		color: var(--accent-ink);
-		border-color: #99f6e4;
+		border-color: var(--accent-line);
 	}
 
 	.act-map:hover:not(:disabled) {
-		background: #ccfbf1;
-		border-color: #5eead4;
-		color: #0f766e;
+		background: var(--accent-soft);
+		border-color: var(--accent-line);
+		color: var(--accent);
 	}
 
 	.act-map.on {
 		background: var(--accent);
 		border-color: var(--accent);
 		color: #fff;
-		box-shadow: 0 4px 12px rgba(15, 118, 110, 0.28);
+		box-shadow: 0 4px 12px rgba(22, 101, 52, 0.28);
 	}
 
 	.act-map.on:hover:not(:disabled) {
-		background: #0d9488;
-		border-color: #0d9488;
+		background: var(--accent-hover);
+		border-color: var(--accent-hover);
 		color: #fff;
 	}
 
 	.act-compare {
-		background: #fff7ed;
-		color: #9a3412;
-		border-color: #fed7aa;
+		background: var(--highlight-soft);
+		color: var(--highlight);
+		border-color: var(--highlight-line);
 	}
 
 	.act-compare:hover:not(:disabled) {
-		background: #ffedd5;
-		border-color: #fdba74;
+		background: var(--highlight-soft);
+		border-color: var(--highlight-line);
 		color: #7c2d12;
 	}
 
@@ -2581,12 +2574,12 @@
 		background: var(--focus);
 		border-color: var(--focus);
 		color: #fff;
-		box-shadow: 0 4px 12px rgba(180, 83, 9, 0.28);
+		box-shadow: 0 4px 12px rgba(24, 24, 27, 0.16);
 	}
 
 	.act-compare.on:hover:not(:disabled) {
-		background: #9a3412;
-		border-color: #9a3412;
+		background: var(--highlight);
+		border-color: var(--highlight);
 		color: #fff;
 	}
 
@@ -2633,12 +2626,12 @@
 		padding: 0.95rem 1rem;
 		border-radius: var(--radius-lg);
 		border: 1px solid var(--line);
-		background: linear-gradient(180deg, #eef8f4 0%, #f7fcfa 100%);
+		background: var(--surface);
 	}
 
 	.brief.llm {
-		border-color: #99f6e4;
-		background: linear-gradient(180deg, #dcfaf3 0%, #f0fdfa 70%);
+		border-color: var(--accent-line);
+		background: var(--accent-soft);
 	}
 
 	.brief-head {
@@ -2677,7 +2670,7 @@
 
 	.about {
 		padding: 1.25rem 1.2rem;
-		background: linear-gradient(160deg, #f7fcfa 0%, #eaf6f1 100%);
+		background: var(--surface);
 		border: 1px solid var(--line);
 		border-radius: var(--radius-lg);
 		box-shadow: var(--shadow);
@@ -2685,9 +2678,7 @@
 
 	.compare {
 		padding: 1.25rem 1.2rem;
-		background:
-			radial-gradient(720px 280px at 12% 0%, rgba(251, 191, 36, 0.18), transparent 55%),
-			linear-gradient(160deg, #fffaf3 0%, #f3f4f6 48%, #eef2ff 100%);
+		background: var(--highlight-soft);
 		border: 1px solid #e7d5b8;
 		border-radius: var(--radius-lg);
 		box-shadow: var(--shadow);
@@ -2704,15 +2695,15 @@
 		padding: 0.9rem;
 		border: 1px solid var(--line);
 		border-radius: var(--radius);
-		background: linear-gradient(180deg, #ffffff 0%, #f0faf6 100%);
+		background: var(--surface);
 	}
 
 	.about-grid article:nth-child(2) {
-		background: linear-gradient(180deg, #ffffff 0%, #eef6fc 100%);
+		background: var(--surface);
 	}
 
 	.about-grid article:nth-child(3) {
-		background: linear-gradient(180deg, #ffffff 0%, #fff7ed 100%);
+		background: var(--highlight-soft);
 	}
 
 	.about-grid h2 {
@@ -2741,7 +2732,7 @@
 		padding: 0.95rem;
 		border: 1px solid #e8dcc8;
 		border-radius: var(--radius);
-		background: linear-gradient(165deg, #ffffff 0%, #fff7ed 100%);
+		background: var(--highlight-soft);
 	}
 
 	.compare-card h2 {
@@ -2805,7 +2796,7 @@
 		padding: 1rem 1.1rem;
 		border: 1px solid var(--line);
 		border-radius: var(--radius-lg);
-		background: linear-gradient(180deg, #ffffff 0%, #f3faf7 100%);
+		background: var(--surface);
 	}
 
 	.flow-steps {
@@ -2866,13 +2857,11 @@
 	}
 
 	.trustee-tree-col {
-		background: linear-gradient(180deg, #f7fcfa 0%, #eef8f4 100%);
+		background: var(--surface);
 	}
 
 	.trustee-detail {
-		background:
-			radial-gradient(520px 180px at 50% 0%, rgba(45, 212, 191, 0.12), transparent 70%),
-			linear-gradient(180deg, #f7fcfa 0%, #eef8f4 100%);
+		background: var(--surface);
 	}
 
 	.chart-head {
@@ -2915,7 +2904,7 @@
 	}
 
 	.overlap-preview:hover {
-		border-color: #fdba74;
+		border-color: var(--highlight-line);
 		transform: translateY(-2px);
 	}
 
@@ -2931,13 +2920,13 @@
 		width: 2.4rem;
 		height: 0.55rem;
 		border-radius: 999px;
-		background: #fdba74;
+		background: var(--highlight-line);
 	}
 
 	.mini-line {
 		width: 2px;
 		height: 0.55rem;
-		background: #d5e5e1;
+		background: var(--line);
 	}
 
 	.mini-kids {
@@ -2946,14 +2935,14 @@
 		gap: 0.35rem;
 		width: 100%;
 		padding-top: 0.2rem;
-		border-top: 2px solid #d5e5e1;
+		border-top: 2px solid var(--line);
 	}
 
 	.mini-kid {
 		width: 1.5rem;
 		height: 0.45rem;
 		border-radius: 999px;
-		background: #99f6e4;
+		background: var(--accent-line);
 	}
 
 	.trustee-toolbar {
@@ -2962,31 +2951,8 @@
 		margin-bottom: 0.65rem;
 	}
 
-	.mode-toggle {
-		display: grid;
-		grid-template-columns: 1fr 1fr;
-		gap: 0.25rem;
-		padding: 0.2rem;
-		border-radius: 999px;
-		background: rgba(255, 255, 255, 0.7);
-		border: 1px solid var(--line);
-	}
 
-	.mode-toggle button {
-		border: 0;
-		background: transparent;
-		border-radius: 999px;
-		padding: 0.35rem 0.45rem;
-		font-size: 0.75rem;
-		font-weight: 700;
-		color: var(--mute);
-		cursor: pointer;
-	}
 
-	.mode-toggle button.on {
-		background: var(--accent);
-		color: #fff;
-	}
 
 	.trustee-filter {
 		padding: 0.4rem 0.55rem;
@@ -3011,8 +2977,8 @@
 	}
 
 	.tree-node.open {
-		border-color: #99f6e4;
-		box-shadow: 0 0 0 1px rgba(15, 118, 110, 0.12);
+		border-color: var(--accent-line);
+		box-shadow: 0 0 0 1px rgba(22, 101, 52, 0.12);
 	}
 
 	.tree-parent,
@@ -3035,11 +3001,11 @@
 	.tree-parent.on,
 	.tree-child:hover,
 	.tree-child.on {
-		background: #e6fbf5;
+		background: var(--accent-soft);
 	}
 
 	.tree-parent.shared {
-		background: linear-gradient(90deg, #fff7ed, #fff);
+		background: var(--accent);
 	}
 
 	.tree-chevron {
@@ -3081,13 +3047,13 @@
 	}
 
 	.badge.chair {
-		background: #ffedd5;
-		color: #9a3412;
+		background: var(--highlight-soft);
+		color: var(--highlight);
 	}
 
 	.badge.shared {
-		background: #fef3c7;
-		color: #92400e;
+		background: var(--highlight-soft);
+		color: var(--highlight);
 	}
 
 	.detail-meta {
@@ -3145,7 +3111,7 @@
 
 	.hierarchy-card:hover {
 		border-color: var(--accent);
-		background: #e6fbf5;
+		background: var(--accent-soft);
 	}
 
 	.hier-step {
@@ -3200,7 +3166,7 @@
 		margin-top: 0.85rem;
 		padding: 0.85rem 1rem;
 		border-radius: var(--radius);
-		border: 1px solid #fdba74;
+		border: 1px solid var(--highlight-line);
 		background: var(--focus-soft);
 	}
 
@@ -3269,9 +3235,59 @@
 			width: 100%;
 		}
 
-		.mode-toggle {
-			grid-template-columns: 1fr;
-			border-radius: var(--radius);
+		.top-nav {
+			order: 3;
+			width: 100%;
 		}
+		.top-nav .ghost {
+			flex: 1 0 auto;
+		}
+	}
+
+	.names-toggle {
+		display: flex;
+		align-items: center;
+		gap: 0.5rem;
+		font-size: 0.9rem;
+		font-weight: 500;
+		cursor: pointer;
+	}
+	.names-toggle input {
+		accent-color: var(--accent);
+		width: 1rem;
+		height: 1rem;
+	}
+	.names-note {
+		margin: 0.25rem 0 0.75rem;
+		font-size: 0.8rem;
+		line-height: 1.45;
+	}
+	.dock-label {
+		margin: 0 0 0.2rem;
+		font-size: 0.78rem;
+		font-weight: 500;
+	}
+	.tree-chevron {
+		display: inline-block;
+		width: 0.4rem;
+		height: 0.4rem;
+		border-right: 1.5px solid var(--mute);
+		border-bottom: 1.5px solid var(--mute);
+		transform: rotate(-45deg);
+		transition: transform 160ms var(--ease);
+	}
+	.tree-node.open > .tree-parent .tree-chevron {
+		transform: rotate(45deg);
+	}
+	.chev.down {
+		display: inline-block;
+		width: 0.45rem;
+		height: 0.45rem;
+		border-right: 1.5px solid currentColor;
+		border-bottom: 1.5px solid currentColor;
+		transform: translateY(-2px) rotate(45deg);
+	}
+	:global(main) {
+		overflow-x: clip;
 	}
 </style>
