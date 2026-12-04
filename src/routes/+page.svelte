@@ -21,6 +21,14 @@
 		filterPurposeSuggestions
 	} from '#lib/data/peers.js';
 	import { sharedTrusteesBetween, trusteeIdFromName, type TrusteeNode } from '#lib/trustees.js';
+	import { place } from '#lib/place/state.svelte.js';
+	import { aboutSections, detailSections } from '#lib/place/registry.js';
+	import { buildPlaceContext, toCharityRef } from '#lib/place/shell/context.js';
+	import { mountPlaceShell } from '#lib/place/shell/shell.svelte.js';
+	import { placeEntries } from '#lib/place/shell/url.js';
+	import PlacePanel from '#lib/place/shell/PlacePanel.svelte';
+	import PlaceDetailSections from '#lib/place/shell/PlaceDetailSections.svelte';
+	import PlaceAboutSections from '#lib/place/shell/PlaceAboutSections.svelte';
 
 	let { data } = $props();
 
@@ -204,6 +212,27 @@
 	);
 	const peerById = $derived(new Map(peers.map((p) => [p.id, p])));
 	const purposeSuggestions = $derived(filterPurposeSuggestions(purposeQuery, 8));
+
+	// Place (off unless ?place=1 or the Place toggle): URL sync, shared context, boundary layer.
+	mountPlaceShell(() =>
+		buildPlaceContext({
+			focus: data.focus,
+			peers: sortedPeers,
+			origin: data.origin,
+			query: filters.q,
+			radiusMiles: data.idle ? null : filters.radius
+		})
+	);
+	/** The charity shown in the selected-peer card, for Place detail sections. */
+	const placeCharity = $derived.by(() => {
+		if (!mapSpotlight) return null;
+		const peer = sortedPeers.find((p) => p.id === mapSpotlight.id);
+		if (peer) return toCharityRef(peer);
+		return data.focus?.id === mapSpotlight.id ? toCharityRef(data.focus) : null;
+	});
+	const placeFormFields = $derived(
+		placeEntries({ enabled: place.enabled, mode: place.mode, params: place.params })
+	);
 
 	onMount(() => {
 		const loaded = loadSettings();
@@ -705,6 +734,9 @@
 			}}
 		>
 			<input type="hidden" name="limit" value={settings.peerResultLimit} />
+			{#each placeFormFields as [name, value] (name)}
+				<input type="hidden" {name} {value} />
+			{/each}
 			{#if !filtersOpen}
 				<input type="hidden" name="country" value={filters.country ?? settings.defaultCountry} />
 				{#if (data.idle ? settings.defaultRegisteredAfter : filters.registeredAfter) }
@@ -1065,6 +1097,9 @@
 					<a href="/settings">Settings</a> page.
 				</p>
 			</section>
+			{#if place.enabled && aboutSections.length}
+				<PlaceAboutSections sections={aboutSections} />
+			{/if}
 		</section>
 	{:else if view === 'trustees'}
 		<section class="panel trustees-panel">
@@ -1542,7 +1577,7 @@
 				</div>
 			{/if}
 		</section>
-	{:else if view === 'workspace' && !data.idle}
+	{:else if view === 'workspace' && (!data.idle || place.enabled)}
 		<section class="workspace">
 			{#if data.focus}
 				<article class="focus">
@@ -1584,14 +1619,25 @@
 
 			{#if !data.searchError && (data.focus || peers.length)}{@render fundingNextStep()}{/if}
 
-			<div class="split">
+			<div class="split" class:with-place={place.enabled}>
 				<div class="map-col">
 					<div class="col-head">
 						<h2>Map</h2>
-						<p class="muted">
-							{data.mapPoints.filter((p) => p.kind === 'peer').length} on map
-							{#if selected.length}· {selected.length} in compare{/if}
-						</p>
+						<div class="col-head-tools">
+							<p class="muted">
+								{data.mapPoints.filter((p) => p.kind === 'peer').length} on map
+								{#if selected.length}· {selected.length} in compare{/if}
+							</p>
+							<button
+								type="button"
+								class="place-toggle"
+								role="switch"
+								aria-checked={place.enabled}
+								title="Show area context: boundaries, needs and local provision"
+								onclick={() => (place.enabled = !place.enabled)}
+								><i class="place-toggle-dot" aria-hidden="true"></i>Place</button
+							>
+						</div>
 					</div>
 					<div class="map-stage">
 						<PeerMap
@@ -1601,6 +1647,7 @@
 							preferredBasemap={settings.mapBasemap}
 							preferredRegion={settings.defaultMapRegion}
 							onSelect={selectPeer}
+							placeLayers={place.enabled ? place.visibleLayers : []}
 						/>
 					</div>
 
@@ -1640,6 +1687,9 @@
 										>
 									{/if}
 								</div>
+								{#if place.enabled && detailSections.length && placeCharity}
+									<PlaceDetailSections sections={detailSections} charity={placeCharity} />
+								{/if}
 							{:else}
 								<p class="muted">No peers to inspect yet.</p>
 							{/if}
@@ -1657,7 +1707,11 @@
 
 					{#if !sortedPeers.length}
 						<div class="empty">
-							<p>No peers for these filters. Widen radius or income band.</p>
+							<p>
+								{data.idle
+									? 'Matched peers appear here after a search.'
+									: 'No peers for these filters. Widen radius or income band.'}
+							</p>
 						</div>
 					{:else}
 						<ul class="peer-list">
@@ -1787,6 +1841,12 @@
 						</ul>
 					{/if}
 				</div>
+
+				{#if place.enabled}
+					<div class="place-col">
+						<PlacePanel />
+					</div>
+				{/if}
 			</div>
 		</section>
 	{/if}
@@ -2459,6 +2519,114 @@
 
 	.col-head .muted {
 		margin: 0.2rem 0 0;
+	}
+
+	/* Place (only visible parts: the toggle, and the panel column while Place is on) */
+	.col-head-tools {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: flex-end;
+		gap: 0.35rem 0.6rem;
+	}
+
+	.place-toggle {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.4rem;
+		padding: 0.28rem 0.65rem 0.28rem 0.5rem;
+		border-radius: 999px;
+		border: 1px solid var(--line-strong);
+		background: var(--surface-strong);
+		color: var(--ink-soft);
+		font-size: 0.76rem;
+		font-weight: 650;
+	}
+
+	.place-toggle:hover:not(:disabled) {
+		background: var(--accent-soft);
+		color: var(--accent-ink);
+		border-color: #99f6e4;
+	}
+
+	.place-toggle[aria-checked='true'] {
+		background: var(--accent-soft);
+		color: var(--accent-ink);
+		border-color: #5eead4;
+	}
+
+	.place-toggle-dot {
+		width: 0.5rem;
+		height: 0.5rem;
+		border-radius: 999px;
+		background: var(--line-strong);
+		transition: background 140ms var(--ease);
+	}
+
+	.place-toggle[aria-checked='true'] .place-toggle-dot {
+		background: var(--accent);
+	}
+
+	.place-col {
+		background: linear-gradient(180deg, #f8fcfa 0%, #eef7f3 100%);
+		border: 1px solid var(--line);
+		border-radius: var(--radius-lg);
+		padding: 0.85rem;
+		box-shadow: var(--shadow);
+		min-width: 0;
+	}
+
+	/* Medium screens: Place sits under the peers list, the map spans both rows. The list stops
+	   being sticky so it cannot slide over the panel (it keeps its own scroll). */
+	.split.with-place .map-col {
+		grid-row: span 2;
+	}
+
+	.split.with-place .list-col {
+		position: static;
+	}
+
+	.split.with-place .place-col {
+		grid-column: 2;
+	}
+
+	/* Wide screens: three columns, map | peers | Place. */
+	@media (min-width: 1400px) {
+		.split.with-place {
+			grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.85fr) minmax(0, 0.8fr);
+		}
+
+		.split.with-place .map-col {
+			grid-row: auto;
+		}
+
+		.split.with-place .list-col {
+			position: sticky;
+		}
+
+		.split.with-place .place-col {
+			grid-column: auto;
+			position: sticky;
+			top: 0.65rem;
+			max-height: calc(100vh - 7.5rem);
+			overflow: auto;
+		}
+	}
+
+	/* Small screens: one column, Place right after the map it controls. */
+	@media (max-width: 980px) {
+		.split.with-place .map-col {
+			grid-row: auto;
+		}
+
+		.split.with-place .place-col {
+			grid-column: auto;
+			order: 1;
+		}
+
+		.split.with-place .list-col {
+			order: 2;
+		}
 	}
 
 	.peer-list {
