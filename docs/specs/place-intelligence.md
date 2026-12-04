@@ -19,7 +19,7 @@ Every layer shows where its data came from, when, at what resolution, under what
 
 Later phases add a natural-language query and "explain this area" layer that only narrates numbers the pipeline already computed, and first-party data: charities claim their profile through a magic link, correct their operating areas, state resources offered and needed, confirm or reject inferred relationships, and consent to introductions.
 
-All data is produced by a reproducible pipeline into PostgreSQL + PostGIS; heavy map layers are exported from it as static files, and the Worker queries PostGIS through Hyperdrive for interactive questions.
+No new hosted database. Lookups that depend on user input call public APIs directly from the Worker; bulk-only sources are processed by a reproducible pipeline into the app's existing D1 (tables) and R2/static assets (map layers).
 
 ## User Stories
 
@@ -138,7 +138,7 @@ All data is produced by a reproducible pipeline into PostgreSQL + PostGIS; heavy
 84. As a maintainer, I want boundary computation separated from output formatting, so that London GeoJSON can later be swapped for England-wide vector tiles without rewriting the analysis.
 85. As a maintainer, I want each published file kept under about 5 MB, so that it loads quickly and fits the Workers static-asset limits.
 86. As a maintainer, I want a scheduled job that reruns the pipeline monthly and opens a pull request with the data changes, so that refreshed data is reviewed by a human before it deploys.
-87. As a maintainer, I want API keys for sources such as DWP Stat-Xplore read only from local environment files that are never committed, so that secrets stay out of the public repository.
+87. As a maintainer, I want API keys for sources such as the Charity Commission API read only from local environment files that are never committed, so that secrets stay out of the public repository.
 
 ### Integration with Peers
 
@@ -162,11 +162,12 @@ All data is produced by a reproducible pipeline into PostgreSQL + PostGIS; heavy
 
 ### Architecture
 
-- Public data is produced by a Python pipeline (uv-managed, DuckDB/Polars for processing, GeoPandas for geometry, Pandera for validation) that lives in the repository and loads into **PostgreSQL + PostGIS**, the integration store for organisations, geographies, observations, assets, services, grants and relationships. Raw downloads are gitignored.
-- Spatial work (point-in-polygon, aggregation to borough, service-area intersection, proximity) runs as PostGIS SQL, not in the browser or the Worker.
-- The Worker reads PostGIS through Cloudflare Hyperdrive. Large map layers (boundaries, choropleths, points) are still exported from PostGIS as static GeoJSON so the map loads fast; queries that depend on user input go to the database. Open question: hosting provider for Postgres (e.g. Neon or Supabase) and who holds its credentials.
-- The pipeline separates computation from export, so London GeoJSON can later become PMTiles without changing the analysis.
-- D1 is used only for first-party data (phase 6), with an audit trail on every write. Magic-link sign-in uses the existing EMAIL binding.
+- **APIs first.** Sources with public APIs are called on demand from the Worker, with responses cached in D1: postcodes.io, Find that Charity, Charity Commission API, Open Referral UK and other service directories, OHID Fingertips, Nomis, ONS Open Geography feature services, OSM Overpass, NHS ODS, CQC, 360Giving Datastore. No relevant MCP servers exist for these sources (checked 2026-12-04).
+- **Bulk-only sources** (GeoDS Unified Census, Overture Places GeoParquet read remotely from S3, GIAS, IMD, UK-CAT, Charity Commission trustee and area-of-operation extracts) are processed by a Python pipeline (uv, DuckDB with the spatial extension, Polars, Pandera). DuckDB is an embedded file database, so nothing is hosted. Raw downloads are temporary and gitignored.
+- Spatial work (point-in-polygon, aggregation to borough, service-area intersection) runs in DuckDB spatial inside the pipeline, not in the browser or the Worker. There is no ad-hoc spatial query on user-drawn shapes.
+- Outputs go only to bindings the hack-day app already provides: tables to **D1**, large map layers (GeoJSON or PMTiles) to **R2** or static assets. Writes to D1/R2 happen through GitHub Actions, since the contributor has no Cloudflare account access.
+- The pipeline separates computation from export, so GeoJSON can later become PMTiles without changing the analysis.
+- D1 also holds first-party data (phase 6), with an audit trail on every write. Magic-link sign-in uses the existing EMAIL binding.
 - A new place-data module provides a single query interface over the published data, and it works in both the browser and the Worker. Operations it exposes:
   - list areas at a resolution;
   - get indicator values for an area or resolution;
@@ -226,7 +227,7 @@ All data is produced by a reproducible pipeline into PostgreSQL + PostGIS; heavy
   - TS024 main language not English
 - IMD 2025 at LSOA, as a separate layer labelled as a composite.
 - DESNZ fuel poverty at LSOA.
-- DWP Stat-Xplore (Universal Credit, PIP) at the finest level available. This needs a contributor-held API key.
+- DWP Stat-Xplore (Universal Credit, PIP) is skipped for now.
 - DWP Children in Low Income Families at ward and local-authority level.
 - MHCLG homelessness and temporary accommodation at local-authority level.
 - Selected OHID Fingertips indicators at MSOA or local-authority level.
@@ -250,10 +251,9 @@ All data is produced by a reproducible pipeline into PostgreSQL + PostGIS; heavy
 - Feed inventory (2026-12-04): **no London borough, GLA or London NHS body publishes a live open ORUK feed (0 of 33).** The only live ORUK feed with London content is London Sport's Open Sessions (HSDS-UK 3.0, CC BY 4.0, about 543 London physical-activity sessions, no organisation identifiers, organisation ids regenerated on every request, unreliable `total_items` and dates). Connected Kingston and Hounslow Connect publish open service directories in their own JSON format.
 - Decision: the ORUK service schema is the **internal format** for all service data. Open Sessions, Connected Kingston, Hounslow Connect and CQC registered locations are normalised into it. Links to charities are name/website matches with stored confidence, never identifier matches. Borough provision uses directory services for Kingston and Hounslow and falls back to declared areas of operation elsewhere.
 
-### Development database
+### Development data
 
-- Local development uses PostgreSQL 18 + PostGIS 3.7 on the contributor machine (Homebrew service). A `place_template` database has PostGIS enabled; the integration database is `place`. Each parallel worktree creates its own database from the template and drops it after integration. The pipeline reads the connection from an environment variable.
-- Hosted Postgres (for example Neon or Supabase) and the Hyperdrive binding come later; creating the Hyperdrive configuration needs someone with Cloudflare account access. Until then the Worker serves static exports, and interactive query endpoints run against the local database in development.
+- Local development uses a DuckDB file and `wrangler dev` with local D1/R2 emulation. No Postgres or PostGIS is installed or hosted.
 
 ### Expansion candidates
 
@@ -286,7 +286,7 @@ All data is produced by a reproducible pipeline into PostgreSQL + PostGIS; heavy
 ### Operations
 
 - The pipeline is run manually at first, with a documented command. A later scheduled GitHub Action reruns it monthly and opens a pull request with the data diff. Worker cron triggers are not used.
-- Secrets (the Stat-Xplore key and the existing OpenRouter key) are read only from gitignored local environment files or the hack-day project environment.
+- Secrets (API keys such as the Charity Commission key, and the existing OpenRouter key) are read only from gitignored local environment files or the hack-day project environment.
 
 ### Peers
 
