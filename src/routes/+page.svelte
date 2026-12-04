@@ -1235,7 +1235,7 @@
 							/>
 						{:else}
 							<div class="chart-head">
-								<h2>Pick a root node</h2>
+								<h2>Pick a charity</h2>
 								<p class="muted detail-lede">
 									Pick a charity on the left to chart its board. Possible shared trustees, matched
 									by name, are listed first.
@@ -1520,7 +1520,7 @@
 
 					{#if !peers.length}
 						<div class="empty">
-							<p>No peers for these filters. Widen radius or income band.</p>
+							<p>No peers match these filters. Try a wider radius, any income band, or broader purpose words.</p>
 						</div>
 					{:else}
 						<ul class="peer-list">
@@ -1649,6 +1649,30 @@
 							{/each}
 						</ul>
 					{/if}
+				</div>
+			</div>
+		</section>
+	{:else if view === 'workspace'}
+		<section class="start" aria-labelledby="start-title">
+			<div class="start-intro">
+				<h2 id="start-title">Find charities like yours</h2>
+				<p class="muted">
+					Describe what a charity does and where it works. You get similar organisations ranked by
+					purpose, size and distance, on a map, ready to compare side by side.
+				</p>
+			</div>
+			<ol class="start-steps">
+				<li><span class="step-n">1</span><div><strong>Search</strong><span class="muted">Purpose in plain words, plus a postcode or charity number.</span></div></li>
+				<li><span class="step-n">2</span><div><strong>Scan the matches</strong><span class="muted">Each peer shows how well purpose, size and location fit.</span></div></li>
+				<li><span class="step-n">3</span><div><strong>Compare</strong><span class="muted">Add peers to a shortlist and see them side by side.</span></div></li>
+			</ol>
+			<div class="start-examples">
+				<p class="muted">Try an example</p>
+				<div class="example-row">
+					<a class="example" href="?q=food+poverty&postcode=E1+6AN">Food poverty · Whitechapel</a>
+					<a class="example" href="?q=refugees&postcode=N7+8DB">Refugee support · Islington</a>
+					<a class="example" href="?q=youth+mental+health&postcode=SE5+8AF">Youth mental health · Camberwell</a>
+					<a class="example" href="?q=older+people+loneliness&postcode=W12+7RJ">Loneliness in later life · Shepherd's Bush</a>
 				</div>
 			</div>
 		</section>
@@ -3293,5 +3317,88 @@
 		.app .search-panel {
 			position: static;
 		}
+	}
+	.start {
+		display: grid;
+		align-content: start;
+		gap: 1.5rem;
+		padding: 2rem clamp(1rem, 4vw, 2.5rem);
+		background: var(--surface);
+		border: 1px solid var(--line);
+		border-radius: var(--radius-lg);
+	}
+	.start-intro h2 {
+		font-size: clamp(1.5rem, 2.4vw, 2rem);
+		margin-bottom: 0.4rem;
+	}
+	.start-intro p {
+		max-width: 60ch;
+		margin: 0;
+	}
+	.start-steps {
+		list-style: none;
+		margin: 0;
+		padding: 0;
+		display: grid;
+		grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+		gap: 0.75rem;
+	}
+	.start-steps li {
+		display: flex;
+		gap: 0.75rem;
+		padding: 0.9rem 1rem;
+		border-radius: var(--radius);
+		background: var(--surface-2);
+	}
+	.start-steps li:nth-child(1) { background: var(--fit-purpose-soft); }
+	.start-steps li:nth-child(2) { background: var(--fit-size-soft); }
+	.start-steps li:nth-child(3) { background: var(--fit-location-soft); }
+	.start-steps div {
+		display: grid;
+		align-content: start;
+		gap: 0.15rem;
+		font-size: 0.9rem;
+	}
+	.step-n {
+		flex: none;
+		display: grid;
+		place-items: center;
+		width: 1.6rem;
+		height: 1.6rem;
+		border-radius: 50%;
+		background: var(--accent);
+		color: #fff;
+		font-size: 0.8rem;
+		font-weight: 700;
+	}
+	.start-steps li:nth-child(2) .step-n { background: var(--fit-size); }
+	.start-steps li:nth-child(3) .step-n { background: var(--fit-location); }
+	.start-examples > p {
+		margin: 0 0 0.5rem;
+		font-size: 0.85rem;
+	}
+	.example-row {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.5rem;
+	}
+	.example {
+		padding: 0.45rem 0.8rem;
+		border: 1px solid var(--accent-line);
+		border-radius: 999px;
+		background: var(--surface);
+		color: var(--accent-ink);
+		font-size: 0.875rem;
+		font-weight: 500;
+		text-decoration: none;
+		transition: background 150ms var(--ease), border-color 150ms var(--ease);
+	}
+	.example:hover {
+		background: var(--accent-soft);
+		border-color: var(--accent);
+	}
+	.example:focus-visible {
+		outline: 2px solid var(--focus);
+		outline-offset: 2px;
 	}
 </style>
