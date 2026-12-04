@@ -1,8 +1,17 @@
 /**
  * Pure logic for the "Around me" mode: categories, centre and radius, filtering, counting,
  * sorting and building map layers. No Svelte state here, so it is easy to test.
+ *
+ * Category vocabularies are the real ones: asset types from the community assets export
+ * (`real/assets.ts`) and service types from the top-level activity terms of the Open Sessions
+ * taxonomy (`real/services.ts`, `taxonomy.json`).
  */
 import type { Feature, FeatureCollection, Polygon } from 'geojson';
+import {
+	ASSET_TYPE_LABELS,
+	ASSET_TYPES as REAL_ASSET_TYPES,
+	type AssetType
+} from '#lib/place/real/assets.js';
 import type {
 	LegendItem,
 	PlaceContext,
@@ -62,42 +71,71 @@ export const GROUP_BY_ID: Record<AroundGroup, GroupDef> = Object.fromEntries(
 export const CHARITY_TYPES: AroundTypeDef[] = [
 	{ id: 'focus', group: 'charities', label: 'Your charity', color: '#c2410c' },
 	{ id: 'peer', group: 'charities', label: 'Matched peer', color: '#0f766e' },
-	{ id: 'local_charity', group: 'charities', label: 'Other local charity', color: '#5b736e' }
-];
-
-export const ASSET_TYPES: AroundTypeDef[] = [
-	{ id: 'school', group: 'assets', label: 'School', color: '#1f77b4' },
-	{ id: 'gp_practice', group: 'assets', label: 'GP practice', color: '#d62728' },
-	{ id: 'pharmacy', group: 'assets', label: 'Pharmacy', color: '#e377c2' },
-	{ id: 'library', group: 'assets', label: 'Library', color: '#17becf' },
-	{ id: 'community_centre', group: 'assets', label: 'Community centre', color: '#2ca02c' },
-	{ id: 'place_of_worship', group: 'assets', label: 'Place of worship', color: '#8c564b' },
-	{ id: 'sports_facility', group: 'assets', label: 'Sports facility', color: '#9a9b17' },
-	{ id: 'park_open_space', group: 'assets', label: 'Park or open space', color: '#6aa84f' },
 	{
-		id: 'food_bank_social_support',
-		group: 'assets',
-		label: 'Food bank or social support',
-		color: '#e6ab02'
+		id: 'local_charity',
+		group: 'charities',
+		label: 'Other charity registered nearby',
+		color: '#5b736e'
 	},
-	{ id: 'youth_centre', group: 'assets', label: 'Youth centre', color: '#5b8def' },
-	{ id: 'care_home', group: 'assets', label: 'Care home', color: '#7f7f7f' },
-	{ id: 'transport_stop', group: 'assets', label: 'Transport stop', color: '#393b79' }
-];
-
-/** Service kinds in London Sport's Open Sessions feed (physical-activity sessions). */
-export const SERVICE_TYPES: AroundTypeDef[] = [
-	{ id: 'sport_session', group: 'services', label: 'Sport session', color: '#6d28d9' },
-	{ id: 'exercise_class', group: 'services', label: 'Exercise class', color: '#7c3aed' },
-	{ id: 'walking_running', group: 'services', label: 'Walking or running group', color: '#8b5cf6' },
-	{ id: 'swimming', group: 'services', label: 'Swimming session', color: '#5b21b6' },
 	{
-		id: 'inclusive_activity',
-		group: 'services',
-		label: 'Inclusive or adapted activity',
-		color: '#a855f7'
+		id: 'national_charity',
+		group: 'charities',
+		label: 'National charity registered nearby',
+		color: '#94a3b8'
 	}
 ];
+
+/** Hidden until the user ticks them, so national head offices do not drown out local ones. */
+export const DEFAULT_HIDDEN_TYPES: readonly string[] = ['national_charity'];
+
+const ASSET_COLORS: Record<AssetType, string> = {
+	school: '#1f77b4',
+	gp_practice: '#d62728',
+	pharmacy: '#e377c2',
+	dentist: '#f28e2b',
+	hospital_clinic: '#9d174d',
+	care_home: '#7f7f7f',
+	library: '#17becf',
+	community_centre: '#2ca02c',
+	place_of_worship: '#8c564b',
+	sports_facility: '#9a9b17',
+	park_open_space: '#6aa84f',
+	food_bank_social_support: '#e6ab02',
+	youth_centre: '#5b8def',
+	transport_stop: '#393b79',
+	other: '#64748b'
+};
+
+/** The asset types of the community assets export, with its own labels. */
+export const ASSET_TYPES: AroundTypeDef[] = REAL_ASSET_TYPES.map((id) => ({
+	id,
+	group: 'assets' as const,
+	label: ASSET_TYPE_LABELS[id],
+	color: ASSET_COLORS[id]
+}));
+
+/** Services with no activity term, or one outside the top-level terms below. */
+export const OTHER_ACTIVITY = 'activity:other';
+
+/**
+ * Top-level activity terms of the Open Sessions taxonomy (physical-activity sessions). A service
+ * is filed under the top-level term of its first activity term.
+ */
+export const SERVICE_TYPES: AroundTypeDef[] = [
+	{ id: 'activity:running-walking', label: 'Running and walking', color: '#6d28d9' },
+	{ id: 'activity:team-sports', label: 'Team sports', color: '#7c3aed' },
+	{ id: 'activity:racket-sports', label: 'Racket sports', color: '#8b5cf6' },
+	{ id: 'activity:combat-sports', label: 'Combat sports and martial arts', color: '#5b21b6' },
+	{ id: 'activity:fitness', label: 'Fitness and exercise', color: '#a855f7' },
+	{ id: 'activity:dance', label: 'Dance', color: '#c026d3' },
+	{ id: 'activity:mind-body', label: 'Yoga, Pilates and mind-body', color: '#9333ea' },
+	{ id: 'activity:gymnastics', label: 'Gymnastics, cheer and tumbling', color: '#d946ef' },
+	{ id: 'activity:athletics', label: 'Athletics', color: '#4c1d95' },
+	{ id: 'activity:water-outdoor', label: 'Water and outdoor activities', color: '#6366f1' },
+	{ id: 'activity:arts', label: 'Singing, drama and creative', color: '#a21caf' },
+	{ id: 'activity:multi-sport', label: 'Multi-sport and general activity', color: '#7e22ce' },
+	{ id: OTHER_ACTIVITY, label: 'Other or unclassified activity', color: '#a78bfa' }
+].map((t) => ({ ...t, group: 'services' as const }));
 
 export const ALL_TYPES: AroundTypeDef[] = [...CHARITY_TYPES, ...ASSET_TYPES, ...SERVICE_TYPES];
 export const TYPE_BY_ID: Record<string, AroundTypeDef> = Object.fromEntries(
@@ -108,7 +146,7 @@ export function typesInGroup(group: AroundGroup): AroundTypeDef[] {
 	return ALL_TYPES.filter((t) => t.group === group);
 }
 
-/** One place in the Around me view. Shaped so a real API response can map onto it directly. */
+/** One place in the Around me view, mapped from a real data row. */
 export type AroundItem = {
 	id: string;
 	group: AroundGroup;
@@ -120,10 +158,14 @@ export type AroundItem = {
 	/** Distance from the view centre; null when it cannot be computed. */
 	distanceKm: number | null;
 	locationKind: LocationKind;
-	/** Who runs an asset or service, kept apart from the asset itself. Null means not known. */
+	/**
+	 * Who runs a service, kept apart from the service itself. Null means not known ("No data").
+	 * Absent when the source has no such field (community assets).
+	 */
 	operator?: string | null;
+	/** Short facts from the source, e.g. "Primary school" or "Weekly, Sat 09:00–10:00". */
+	detail?: string | null;
 	href?: string;
-	illustrative: boolean;
 	/** Short source name for tables, e.g. "Charity register" or "Open Sessions". */
 	sourceLabel: string;
 };
@@ -211,9 +253,15 @@ export function formatKm(km: number | null | undefined): string {
 	return `${Math.round(km)} km`;
 }
 
+/** "Latest income £16,759"; not reported shows "No data", and a reported 0 stays £0. */
+export function formatIncome(income: number | null | undefined): string {
+	if (income == null || !isFinite(income)) return 'Latest income: No data';
+	return `Latest income £${Math.round(income).toLocaleString('en-GB')}`;
+}
+
 export type AroundFilters = {
 	groups: Record<AroundGroup, boolean>;
-	hiddenTypes: string[];
+	hiddenTypes: readonly string[];
 	text: string;
 };
 
@@ -223,6 +271,7 @@ function matchesText(item: AroundItem, needle: string): boolean {
 		item.name,
 		TYPE_BY_ID[item.type]?.label ?? item.type,
 		item.operator ?? '',
+		item.detail ?? '',
 		item.sourceLabel
 	]
 		.join(' ')
@@ -318,17 +367,24 @@ export const RADIUS_PROVENANCE: Provenance = {
 	evidence_type: 'reference_geography'
 };
 
+/** Most points one map layer draws (nearest first). The table always lists every row. */
+export const MAP_POINT_LIMIT = 2000;
+
 export type LayerInput = {
 	centre: LatLng;
 	radiusKm: number;
 	/** Already filtered items to draw. */
 	items: AroundItem[];
 	provenance: {
-		registered: Provenance;
-		localCharities: Provenance;
-		assets: Provenance;
-		services: Provenance;
+		/** Your charity and matched peers (the workspace's register lookups). */
+		registered: Provenance | Provenance[];
+		/** Other charities registered nearby (the register export). */
+		nearbyCharities: Provenance | Provenance[];
+		assets: Provenance | Provenance[];
+		services: Provenance | Provenance[];
 	};
+	/** Most points per layer, nearest first. Defaults to MAP_POINT_LIMIT. */
+	maxPointsPerLayer?: number;
 };
 
 function legendFor(items: AroundItem[]): LegendItem[] {
@@ -347,8 +403,9 @@ function colorsFor(group: AroundGroup): Record<string, string> {
 function toPoint(i: AroundItem): PointItem {
 	const kind = TYPE_BY_ID[i.type]?.label ?? i.type;
 	const parts = [kind, formatKm(i.distanceKm)];
-	if (i.group !== 'charities') parts.push(`Run by: ${i.operator ?? 'No data'}`);
-	if (i.illustrative) parts.push('Illustrative, not real');
+	if (i.detail) parts.push(i.detail);
+	if (i.operator !== undefined) parts.push(`Run by: ${i.operator ?? 'No data'}`);
+	parts.push(i.sourceLabel);
 	return {
 		id: `around:${i.id}`,
 		lat: i.lat,
@@ -360,37 +417,53 @@ function toPoint(i: AroundItem): PointItem {
 	};
 }
 
+/** The `max` nearest items (missing distances last); the input itself when it already fits. */
+export function nearestItems(items: AroundItem[], max: number): AroundItem[] {
+	if (items.length <= max) return items;
+	return sortItems(items, 'distance', 'asc').slice(0, Math.max(0, max));
+}
+
+const nf = new Intl.NumberFormat('en-GB');
+
 function pointLayer(
 	id: string,
 	title: string,
 	order: number,
 	items: AroundItem[],
 	group: AroundGroup,
-	provenance: Provenance,
-	illustrative: boolean
+	provenance: Provenance | Provenance[],
+	max: number
 ): PointLayer {
+	const drawn = nearestItems(items, max);
 	return {
 		id,
-		title,
+		title:
+			drawn.length < items.length
+				? `${title} (nearest ${nf.format(drawn.length)} of ${nf.format(items.length)})`
+				: title,
 		kind: 'points',
 		order,
-		points: items.map(toPoint),
+		points: drawn.map(toPoint),
 		cluster: true,
 		colorByCategory: colorsFor(group),
 		caveat: GROUP_BY_ID[group].caveat,
-		legend: legendFor(items),
+		legend: legendFor(drawn),
 		provenance,
-		illustrative
+		illustrative: false
 	};
 }
 
+const WORKSPACE_TYPES = new Set(['focus', 'peer']);
+
 /**
- * Map layers for the current view: the search radius, real registered addresses (focus and
- * peers), illustrative local charities, illustrative assets and illustrative services.
- * Empty groups publish no layer.
+ * Map layers for the current view: the search radius, your charity and matched peers, other
+ * charities registered nearby, community assets and Open Sessions services. Empty groups publish
+ * no layer. Each point layer draws at most `maxPointsPerLayer` nearest points, except your charity
+ * and matched peers, which are always drawn.
  */
 export function buildLayers(input: LayerInput): PlaceLayer[] {
 	const { items, provenance } = input;
+	const max = input.maxPointsPerLayer ?? MAP_POINT_LIMIT;
 	const layers: PlaceLayer[] = [];
 
 	const radius: PolygonLayer = {
@@ -414,14 +487,15 @@ export function buildLayers(input: LayerInput): PlaceLayer[] {
 	};
 	layers.push(radius);
 
-	const realCharities = items.filter((i) => i.group === 'charities' && !i.illustrative);
-	const fakeCharities = items.filter((i) => i.group === 'charities' && i.illustrative);
+	const charities = items.filter((i) => i.group === 'charities');
+	const workspace = charities.filter((i) => WORKSPACE_TYPES.has(i.type));
+	const nearby = charities.filter((i) => !WORKSPACE_TYPES.has(i.type));
 	const assets = items.filter((i) => i.group === 'assets');
 	const services = items.filter((i) => i.group === 'services');
 
 	if (assets.length)
 		layers.push(
-			pointLayer('around:assets', 'Community assets', 40, assets, 'assets', provenance.assets, true)
+			pointLayer('around:assets', 'Community assets', 40, assets, 'assets', provenance.assets, max)
 		);
 	if (services.length)
 		layers.push(
@@ -432,31 +506,31 @@ export function buildLayers(input: LayerInput): PlaceLayer[] {
 				services,
 				'services',
 				provenance.services,
-				true
+				max
 			)
 		);
-	if (fakeCharities.length)
+	if (nearby.length)
 		layers.push(
 			pointLayer(
 				'around:charities-local',
-				'Other local charities',
+				'Other charities registered nearby',
 				43,
-				fakeCharities,
+				nearby,
 				'charities',
-				provenance.localCharities,
-				true
+				provenance.nearbyCharities,
+				max
 			)
 		);
-	if (realCharities.length)
+	if (workspace.length)
 		layers.push(
 			pointLayer(
 				'around:charities',
 				'Your charity and matched peers',
 				45,
-				realCharities,
+				workspace,
 				'charities',
 				provenance.registered,
-				false
+				Infinity
 			)
 		);
 
