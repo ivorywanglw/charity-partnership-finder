@@ -1,6 +1,7 @@
 <script lang="ts">
 	import type { ProgrammeMatch } from './matching.ts';
-	let { match }: { match: ProgrammeMatch } = $props();
+	import type { LiveFundingLead } from './live.ts';
+	let { match, source }: { match: ProgrammeMatch; source?: LiveFundingLead } = $props();
 	const money = (n: number) =>
 		new Intl.NumberFormat('en-GB', {
 			style: 'currency',
@@ -135,11 +136,10 @@
 		</div>
 	</details>
 	<div class="card-footer">
-		<span>Reviewed {review}</span><a
-			href={match.programme.sourceUrl}
-			target="_blank"
-			rel="noreferrer"
-		>
+		<span>
+			Conditions reviewed {review}{#if source?.pageReadAt}
+				· Source also retrieved {new Date(source.pageReadAt).toLocaleDateString('en-GB')}{/if}
+		</span><a href={match.programme.sourceUrl} target="_blank" rel="noreferrer">
 			Open official guidance <span aria-hidden="true">↗</span>
 		</a>
 	</div>

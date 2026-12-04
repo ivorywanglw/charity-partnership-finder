@@ -37,7 +37,7 @@ export async function POST({ request, url }: { request: Request; url: URL }) {
 				error:
 					error instanceof LiveFundingError
 						? error.message
-						: 'Live search is temporarily unavailable. Try reviewed programmes.'
+						: 'Some funding sources are temporarily unavailable.'
 			},
 			{ status: error instanceof LiveFundingError ? error.status : 503, headers }
 		);

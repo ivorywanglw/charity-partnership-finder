@@ -52,10 +52,20 @@ eligibility for a particular programme. No success probability or model performa
 
 ## Live opportunity discovery
 
-Funders opens in **Live opportunities**, with the existing **Reviewed programmes** mode alongside it.
-Live search uses Purpose, country, optional town/region and requested amount. The amount selects a
-small-grant query for requests up to £20,000; it is not an eligibility filter on web results. The
-structured focus/cost/date/income checks still belong to the reviewed-programme mode.
+Funders has one **Find funding** button and one shortlist. Each submission checks the reviewed
+programmes immediately and adds web discoveries to the same list when they arrive. There is no
+source-mode selector or separate search action. The submitted project is kept with its results;
+editing the form shows a reminder to search again, so old web results never silently describe a new
+request. Demo links prefill the form without making a paid search automatically.
+
+Web discovery uses Purpose, country, optional town/region and requested amount. The amount selects a
+small-grant query for requests up to £20,000; it is not an eligibility filter on web results. Structured
+focus/cost/date/income checks use reviewed programme conditions. Web-only sources remain **To check**.
+Reviewed fits come first, followed by two reviewed leads alternating with one discovery. Known
+mismatches stay in **Not a fit**, even when web search finds the same programme. Exact source URLs are
+merged after removing tracking parameters, fragments, `www` and trailing slashes; different programme
+paths on the same funder domain remain separate. A source retrieval does not renew reviewed conditions.
+If external search fails or is not configured, the available programme matches remain in the list.
 
 Get a [Tavily API key](https://app.tavily.com), add `TAVILY_API_KEY=...` to the gitignored
 `.env.development.local`, and restart the dev server if it does not reload automatically. For the
@@ -153,9 +163,9 @@ Output directories cannot be overwritten. The original raw CSV is not part of th
 
 The 4 December 2026 rehearsal has 179,502 awards, 266 funders and 51,702 organisation recipients.
 The request above returns Sport England first, with five supported peers. Open
-`/funders?demo=youth-club` for a prefilled £8,000 sport project. Choose **Search live opportunities**
-to discover source pages, or select **Reviewed programmes**: Movement Fund is worth exploring;
-changing the request to £30,000 moves it to Not a fit with the £15,000 limit explained. The charity
+`/funders?demo=youth-club` for a prefilled £8,000 sport project. Choose **Find funding**:
+Movement Fund is worth exploring, and web discoveries join the same shortlist.
+Changing the request to £30,000 and searching again moves it to Not a fit with the £15,000 limit explained. The charity
 and grant records are real; the project brief is explicitly illustrative. The `/peers` form's funding
 link carries the team's actual peer results into the planner.
 

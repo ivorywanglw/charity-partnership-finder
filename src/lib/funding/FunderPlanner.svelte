@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { onMount, untrack } from 'svelte';
+	import { onMount, onDestroy, untrack } from 'svelte';
 	import {
 		countries,
 		expenses,
@@ -8,11 +8,18 @@
 		type Expense,
 		type Focus
 	} from './programme-conditions.ts';
-	import { matchProgrammes, type FundingProject, type PeerEvidence } from './matching.ts';
+	import {
+		matchProgrammes,
+		validateProject,
+		type FundingProject,
+		type PeerEvidence
+	} from './matching.ts';
 	import { opportunityStatus, type Opportunity } from './opportunities.ts';
 	import type { FundingContext } from './handoff.ts';
 	import ProgrammeCard from './ProgrammeCard.svelte';
-	import LiveFundingSearch from './LiveFundingSearch.svelte';
+	import LiveFundingCard from './LiveFundingCard.svelte';
+	import { parseLiveInput, type LiveFundingResponse } from './live.ts';
+	import { combineFundingResults } from './shortlist.ts';
 	interface PlannerData {
 		liveSearchAvailable: boolean;
 		context: FundingContext;
@@ -31,11 +38,14 @@
 	let expense = $state<Expense>('activities');
 	let country = $state<Country>('England');
 	let area = $state(initial.context.demo ? 'London' : '');
-	let resultView = $state<'live' | 'reviewed'>('live');
-	let liveRequest = $state(0);
+	let liveResult = $state<LiveFundingResponse | null>(null);
+	let liveError = $state('');
+	let formError = $state('');
+	let controller: AbortController | null = null;
+	onDestroy(() => controller?.abort());
 	let liveBusy = $state(false);
 	let income = $state<number | undefined>(initial.context.annualIncome ?? undefined);
-	let submitted = $state(initial.context.demo);
+	let submitted = $state<{ project: FundingProject; area: string } | null>(null);
 	let filter = $state<'leads' | 'shortlist' | 'check' | 'not-fit'>('leads');
 	let limit = $state(5);
 	let nowText = $state(initial.now);
@@ -59,14 +69,24 @@
 		if (!submitted) return { matches: [], error: '' };
 		try {
 			return {
-				matches: matchProgrammes(data.programmes, project, now, data.history?.funders ?? []),
+				matches: matchProgrammes(
+					data.programmes,
+					submitted.project,
+					now,
+					data.history?.funders ?? []
+				),
 				error: ''
 			};
 		} catch (error) {
 			return { matches: [], error: (error as Error).message };
 		}
 	});
-	let matches = $derived(assessment.matches);
+	let matches = $derived(combineFundingResults(assessment.matches, liveResult?.results ?? []));
+	let changed = $derived(
+		submitted !== null && JSON.stringify(submitted) !== JSON.stringify({ project, area })
+	);
+	const date = (value: string) =>
+		new Date(value).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' });
 	let shortlist = $derived(matches.filter((m) => m.category === 'shortlist'));
 	let checks = $derived(matches.filter((m) => m.category === 'check'));
 	let excluded = $derived(matches.filter((m) => m.category === 'not-fit'));
@@ -75,17 +95,49 @@
 	);
 	let open = $derived(data.programmes.filter((p) => opportunityStatus(p, now) === 'open'));
 	let openFunders = $derived(new Set(open.map((p) => p.funderId)).size);
-	function compare(event: SubmitEvent) {
+	async function compare(event: SubmitEvent) {
 		event.preventDefault();
-		if ((event.submitter as HTMLButtonElement | null)?.value !== 'reviewed') {
-			resultView = 'live';
-			liveRequest += 1;
+		if (liveBusy) return;
+		formError = '';
+		let input;
+		try {
+			validateProject(project, now);
+			input = parseLiveInput({ purpose: description, country, area, amount: amount ?? 0 });
+		} catch (error) {
+			formError = (error as Error).message;
 			return;
 		}
-		resultView = 'reviewed';
-		submitted = true;
+		controller?.abort();
+		const active = new AbortController();
+		controller = active;
+		submitted = { project: { ...project }, area };
+		liveResult = null;
+		liveError = '';
 		filter = 'leads';
 		limit = 5;
+		if (!data.liveSearchAvailable) {
+			liveError = 'Some funding sources are unavailable. Showing the programmes we can check now.';
+			return;
+		}
+		liveBusy = true;
+		try {
+			const response = await fetch('/api/funders/live', {
+				method: 'POST',
+				headers: { 'content-type': 'application/json' },
+				body: JSON.stringify(input),
+				signal: active.signal
+			});
+			const result = (await response.json()) as LiveFundingResponse & { error?: string };
+			if (!response.ok)
+				throw new Error(result.error ?? 'Some funding sources could not be reached.');
+			if (!Array.isArray(result.results) || !result.input || typeof result.searchedAt !== 'string')
+				throw new Error('Some funding sources returned an unreadable response.');
+			if (controller === active) liveResult = result;
+		} catch (error) {
+			if (!active.signal.aborted) liveError = (error as Error).message;
+		} finally {
+			if (controller === active) liveBusy = false;
+		}
 	}
 	function switchFilter(value: typeof filter) {
 		filter = value;
@@ -151,6 +203,8 @@
 				<textarea
 					id="project-purpose"
 					rows="4"
+					required
+					minlength="3"
 					maxlength="2000"
 					placeholder="e.g. Free football sessions for young people, helping them stay active and build confidence."
 					aria-describedby="purpose-hint"
@@ -198,7 +252,7 @@
 				>
 					{#each countries as name}<option>{name}</option>{/each}
 				</select>
-				<label for="project-area">Town or region <span>For live search · optional</span></label>
+				<label for="project-area">Town or region <span>optional</span></label>
 				<input id="project-area" maxlength="120" placeholder="e.g. East London" bind:value={area} />
 				<details class="extra-details">
 					<summary>Organisation size <span>optional</span></summary>
@@ -213,26 +267,14 @@
 						/>
 					</div>
 				</details>
-				<button
-					class="compare-button"
-					type="submit"
-					value="live"
-					formnovalidate
-					disabled={liveBusy}
-				>
-					{liveBusy ? 'Searching the web…' : 'Search live opportunities'}
-					<span aria-hidden="true">↗</span>
+				<button class="compare-button" type="submit" disabled={liveBusy}>
+					{liveBusy ? 'Finding funding…' : 'Find funding'} <span aria-hidden="true">→</span>
 				</button>
 				<p class="purpose-hint">
-					Live search sends your purpose, amount and location to our search provider. The other
-					filters apply to reviewed programmes.
+					We use your purpose, amount and location to find relevant programmes, including searching
+					the web.
 				</p>
-				<button class="reviewed-button" type="submit" value="reviewed">
-					Compare reviewed programmes →
-				</button>
-				{#if submitted && resultView === 'reviewed'}<p class="live-note">
-						<span></span> Results update as you change your plans.
-					</p>{/if}
+				{#if formError}<p class="search-notice" role="alert">{formError}</p>{/if}
 			</form>
 			<div class="peer-context">
 				<span class="peer-symbol" aria-hidden="true">↗</span>
@@ -253,191 +295,191 @@
 			</div>
 		</aside>
 		<section class="recommendations" aria-label="Programme recommendations">
-			<div class="search-modes" role="group" aria-label="Funding search mode">
-				<button
-					class:chosen={resultView === 'live'}
-					aria-pressed={resultView === 'live'}
-					onclick={() => (resultView = 'live')}
-				>
-					Live opportunities <span>WEB</span>
-				</button>
-				<button
-					class:chosen={resultView === 'reviewed'}
-					aria-pressed={resultView === 'reviewed'}
-					onclick={() => (resultView = 'reviewed')}
-				>
-					Reviewed programmes <span>{open.length}</span>
-				</button>
-			</div>
-			<div hidden={resultView !== 'live'}>
-				<LiveFundingSearch
-					input={{ purpose: description, country, area, amount: amount ?? 0 }}
-					requestVersion={liveRequest}
-					available={data.liveSearchAvailable}
-					bind:busy={liveBusy}
-				/>
-			</div>
-			<div hidden={resultView !== 'reviewed'}>
-				{#if !submitted}<div class="welcome-card">
-						<div class="welcome-visual" aria-hidden="true">
-							<span class="visual-line"></span><span class="visual-node">£</span><span
-								class="visual-label label-a"
-							>
-								Your plans
-							</span><span class="visual-label label-b">Evidence</span><span
-								class="visual-label label-c"
-							>
-								Next steps
-							</span>
-						</div>
-						<p class="eyebrow">LESS GUESSWORK. A USEFUL NEXT STEP.</p>
-						<h2>Start with your project.<br />Find a place to begin.</h2>
-						<p>
-							We compare your request with published programme conditions and show exactly what
-							matches, what doesn’t, and what still needs a check.
-						</p>
-						<a class="demo-link" href="/funders?demo=youth-club">
-							Try a youth sport project · £8,000 <span>↗</span>
-						</a>
-						<div class="welcome-steps">
-							<div>
-								<span>01</span><strong>Check the fit</strong>
-								<p>Amount, purpose, costs and timing.</p>
-							</div>
-							<div>
-								<span>02</span><strong>Follow the evidence</strong>
-								<p>Real awards to your peers.</p>
-							</div>
-							<div>
-								<span>03</span><strong>Take the next step</strong>
-								<p>Official guidance, ready to review.</p>
-							</div>
-						</div>
+			{#if !submitted}<div class="welcome-card">
+					<div class="welcome-visual" aria-hidden="true">
+						<span class="visual-line"></span><span class="visual-node">£</span><span
+							class="visual-label label-a"
+						>
+							Your plans
+						</span><span class="visual-label label-b">Evidence</span><span
+							class="visual-label label-c"
+						>
+							Next steps
+						</span>
 					</div>
-				{:else if assessment.error}<div class="form-message" role="alert">
-						<h2>A quick detail to check</h2>
-						<p>{assessment.error}</p>
-					</div>
-				{:else}
-					<div class="results-heading">
+					<p class="eyebrow">LESS GUESSWORK. A USEFUL NEXT STEP.</p>
+					<h2>Start with your project.<br />Find a place to begin.</h2>
+					<p>
+						Tell us what needs funding. We’ll bring together relevant programmes, check the
+						conditions we know and show what to confirm before applying.
+					</p>
+					<a class="demo-link" href="/funders?demo=youth-club">
+						Try a youth sport project · £8,000 <span>↗</span>
+					</a>
+					<div class="welcome-steps">
 						<div>
-							<p class="eyebrow">YOUR FUNDING SHORTLIST</p>
-							<h2>A few places to begin.</h2>
+							<span>01</span><strong>Check the fit</strong>
+							<p>Amount, purpose, costs and timing.</p>
 						</div>
-						<span class="result-total">{shortlist.length + checks.length} leads</span>
+						<div>
+							<span>02</span><strong>Follow the evidence</strong>
+							<p>Real awards to your peers.</p>
+						</div>
+						<div>
+							<span>03</span><strong>Take the next step</strong>
+							<p>Official guidance, ready to review.</p>
+						</div>
 					</div>
-					<p class="results-explainer">
-						Confirmed mismatches are set aside. These are preliminary checks; each programme has
-						further eligibility requirements.
+				</div>
+			{:else if assessment.error}<div class="form-message" role="alert">
+					<h2>A quick detail to check</h2>
+					<p>{assessment.error}</p>
+				</div>
+			{:else}
+				<div class="results-heading">
+					<div>
+						<p class="eyebrow">YOUR FUNDING SHORTLIST</p>
+						<h2>A few places to begin.</h2>
+					</div>
+					<span class="result-total">{shortlist.length + checks.length} leads</span>
+				</div>
+				<p class="results-explainer">
+					One shortlist for your project. Programmes with checked conditions appear alongside new
+					opportunities. Each card shows what we know and what needs confirming.
+				</p>
+				<div class="search-summary">
+					<p>
+						“{submitted.project.description}” · {submitted.area
+							? `${submitted.area}, `
+							: ''}{submitted.project.country} · £{submitted.project.amount.toLocaleString('en-GB')} requested
 					</p>
-					{#if description.trim() && !visible.some((match) => match.purpose.score > 0)}
-						<p class="purpose-hint">
-							No wording overlap found in this view. Try a few English keywords about your
-							activities or beneficiaries; the programme checks still apply.
-						</p>
-					{/if}
-					<div class="result-filters" role="group" aria-label="Filter programme results">
-						<button
-							class:active={filter === 'leads'}
-							aria-pressed={filter === 'leads'}
-							onclick={() => switchFilter('leads')}
-						>
-							All leads <span>{shortlist.length + checks.length}</span>
-						</button>
-						<button
-							class:active={filter === 'shortlist'}
-							aria-pressed={filter === 'shortlist'}
-							onclick={() => switchFilter('shortlist')}
-						>
-							Worth exploring <span>{shortlist.length}</span>
-						</button>
-						<button
-							class:active={filter === 'check'}
-							aria-pressed={filter === 'check'}
-							onclick={() => switchFilter('check')}
-						>
-							To check <span>{checks.length}</span>
-						</button>
-						<button
-							class:active={filter === 'not-fit'}
-							aria-pressed={filter === 'not-fit'}
-							onclick={() => switchFilter('not-fit')}
-						>
-							Not a fit <span>{excluded.length}</span>
-						</button>
-					</div>
-					<p class="sr-only" aria-live="polite">
-						{shortlist.length} programmes worth exploring, {checks.length} need further checks, {excluded.length}
-						have a mismatch.
+					{#if liveResult}<span>
+							{liveResult.cache === 'fresh'
+								? 'Sources searched'
+								: liveResult.cache === 'cached'
+									? 'Saved source search from'
+									: 'Earlier source search from'}
+							{date(liveResult.searchedAt)}
+						</span>{/if}
+				</div>
+				{#if changed}<p class="search-notice" role="status">
+						Your plans changed. Choose Find funding to update this shortlist.
+					</p>{/if}
+				{#if liveBusy}<p class="search-progress" role="status">
+						Finding more opportunities… You can explore these matches while we check other sources.
+					</p>{/if}
+				{#if liveError}<p class="search-notice" role="status">
+						{liveError} The available matches are shown below. Choose Find funding to try again.
+					</p>{/if}
+				{#if liveResult?.notice}<p class="search-notice">{liveResult.notice}</p>{/if}
+
+				<div class="result-filters" role="group" aria-label="Filter programme results">
+					<button
+						class:active={filter === 'leads'}
+						aria-pressed={filter === 'leads'}
+						onclick={() => switchFilter('leads')}
+					>
+						All leads <span>{shortlist.length + checks.length}</span>
+					</button>
+					<button
+						class:active={filter === 'shortlist'}
+						aria-pressed={filter === 'shortlist'}
+						onclick={() => switchFilter('shortlist')}
+					>
+						Worth exploring <span>{shortlist.length}</span>
+					</button>
+					<button
+						class:active={filter === 'check'}
+						aria-pressed={filter === 'check'}
+						onclick={() => switchFilter('check')}
+					>
+						To check <span>{checks.length}</span>
+					</button>
+					<button
+						class:active={filter === 'not-fit'}
+						aria-pressed={filter === 'not-fit'}
+						onclick={() => switchFilter('not-fit')}
+					>
+						Not a fit <span>{excluded.length}</span>
+					</button>
+				</div>
+				<p class="sr-only" aria-live="polite">
+					{shortlist.length} programmes worth exploring, {checks.length} need further checks, {excluded.length}
+					have a mismatch.
+				</p>
+				<div class="programme-list">
+					{#each visible.slice(0, limit) as item (item.id)}
+						{#if item.kind === 'reviewed'}<ProgrammeCard
+								match={item.match}
+								source={item.source}
+							/>{:else}<LiveFundingCard lead={item.lead} />{/if}
+					{:else}<div class="form-message">
+							<h3>
+								{filter === 'shortlist'
+									? 'No checked fits yet'
+									: filter === 'not-fit'
+										? 'No confirmed mismatches'
+										: 'No opportunities in this view'}
+							</h3>
+							<p>
+								{filter === 'shortlist'
+									? 'Explore “To check” for opportunities whose conditions still need confirming.'
+									: 'Try a broader purpose or location, then choose Find funding again.'}
+							</p>
+						</div>{/each}
+				</div>
+				{#if visible.length > limit}<button class="show-more" onclick={() => (limit += 5)}>
+						Show more programmes <span>{visible.length - limit} remaining ↓</span>
+					</button>{/if}
+				<div class="results-footnote">
+					<span aria-hidden="true">◈</span>
+					<p>
+						Checked conditions and past support help you judge fit. New source pages may describe
+						closed rounds or several programmes. Confirm current eligibility before applying; these
+						are leads, not predictions of success.
 					</p>
-					<div class="programme-list">
-						{#each visible.slice(0, limit) as match (match.programme.id)}<ProgrammeCard
-								{match}
-							/>{:else}<div class="form-message">
-								<h3>
-									{filter === 'shortlist'
-										? 'More information is needed'
-										: filter === 'not-fit'
-											? 'No confirmed mismatches'
-											: 'No programmes in this view'}
-								</h3>
-								<p>
-									{filter === 'shortlist'
-										? 'Explore “To check” for programmes where the published conditions need clarification. We do not turn missing information into a match.'
-										: 'Try another view or adjust your project plans.'}
-								</p>
-							</div>{/each}
-					</div>
-					{#if visible.length > limit}<button class="show-more" onclick={() => (limit += 5)}>
-							Show more programmes <span>{visible.length - limit} remaining ↓</span>
-						</button>{/if}
-					<div class="results-footnote">
-						<span aria-hidden="true">◈</span>
-						<p>
-							Matching uses checked conditions, your selected focus and purpose word overlap. Peer
-							support is a supporting signal, not a chance of success. An old award does not mean
-							the funder is open today.
-						</p>
-					</div>
-				{/if}
-			</div>
+				</div>
+			{/if}
 		</section>
 	</div>
 </div>
 
 <style>
-	.search-modes {
-		display: flex;
-		gap: 8px;
-		flex-wrap: wrap;
-		margin-bottom: 25px;
+	.search-summary {
+		padding: 13px 16px;
+		background: #edf3e6;
+		border: 1px solid #d7e2cd;
+		border-radius: 10px;
+		margin-bottom: 18px;
+		overflow-wrap: anywhere;
 	}
-	.search-modes button {
-		border: 1px solid #cfdcc8;
-		background: transparent;
-		color: #627958;
+	.search-summary p {
 		font-size: 12px;
-		padding: 11px 14px;
+		line-height: 1.7;
+		margin: 0;
+	}
+	.search-summary span {
+		display: block;
+		font-size: 10px;
+		color: var(--mute);
+		margin-top: 6px;
+	}
+	.search-notice,
+	.search-progress {
+		padding: 12px 15px;
+		border: 1px solid #e4d9b9;
 		border-radius: 8px;
+		background: #faf6e9;
+		font-size: 12px;
+		line-height: 1.7;
+		color: #796335;
 	}
-	.search-modes button.chosen {
-		background: #294d36;
-		border-color: #294d36;
-		color: white;
+	.search-progress {
+		background: #edf3e6;
+		color: #46643b;
+		border-color: #d7e2cd;
 	}
-	.search-modes span {
-		font-size: 8px;
-		margin-left: 8px;
-		opacity: 0.7;
-	}
-	.reviewed-button {
-		width: 100%;
-		background: transparent;
-		color: #46683b;
-		border: 1px solid #d0dfc4;
-		font-size: 11px;
-		padding: 11px 12px;
-	}
+
 	.purpose-hint {
 		display: block;
 		font-size: 11px;
@@ -682,20 +724,6 @@
 		font-size: 12px;
 		border-radius: 9px;
 		background: #244b35;
-	}
-	.live-note {
-		font-size: 10px;
-		color: #778069;
-		margin: 10px 0 0;
-		text-align: center;
-	}
-	.live-note span {
-		display: inline-block;
-		background: #85a161;
-		width: 5px;
-		height: 5px;
-		border-radius: 50%;
-		margin-right: 4px;
 	}
 	.peer-context {
 		border-top: 1px solid #e2e7d8;

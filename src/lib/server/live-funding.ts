@@ -131,7 +131,7 @@ async function tavily(
 		throw new LiveFundingError(
 			response.status === 429 || response.status === 432 || response.status === 433
 				? 'The search service has reached its usage limit. Please try again later.'
-				: 'The search service is temporarily unavailable. Reviewed programmes are still available.'
+				: 'Some funding sources are temporarily unavailable.'
 		);
 	const text = await response.text();
 	if (text.length > 2_000_000)
@@ -300,9 +300,7 @@ export async function liveFundingSearch(options: {
 	const work = async (): Promise<LiveFundingResponse> => {
 		try {
 			if (!options.apiKey)
-				throw new LiveFundingError(
-					'Live search is not connected yet. You can still compare reviewed programmes.'
-				);
+				throw new LiveFundingError('Additional funding sources are not connected yet.');
 			const window = now.toISOString().slice(0, 13);
 			const allowed = await db
 				.prepare(
@@ -312,7 +310,7 @@ export async function liveFundingSearch(options: {
 				.first();
 			if (!allowed)
 				throw new LiveFundingError(
-					'Live search is busy. Please try again next hour; reviewed programmes are still available.',
+					'Additional funding sources are busy. Please try again next hour.',
 					429
 				);
 			const result = await discoverFunding(
