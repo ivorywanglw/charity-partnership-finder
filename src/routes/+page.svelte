@@ -7,6 +7,16 @@
 	import PeerMap from '#lib/components/PeerMap.svelte';
 	import TrusteeChart from '#lib/components/TrusteeChart.svelte';
 	import {
+		assess,
+		complementsBetween,
+		detectServices,
+		score as partnershipScore,
+		LEVELS,
+		SERVICES,
+		type CriterionKey,
+		type Level
+	} from '#lib/collaborate/match.ts';
+	import {
 		DEFAULT_SETTINGS,
 		loadSettings,
 		saveSettings,
@@ -208,6 +218,34 @@
 			})
 	);
 	const peerById = $derived(new Map(peers.map((p) => [p.id, p])));
+	const yourText = $derived(
+		[data.focus?.description, ...(data.focus?.tags ?? []), filters.q].filter(Boolean).join(' ')
+	);
+	const yourServices = $derived(detectServices(yourText));
+	let matchOverrides = $state<Record<string, Level>>({});
+	function partnership(peer: (typeof peers)[number]) {
+		const base = assess(
+			{ text: yourText },
+			{
+				text: [peer.purpose, ...(peer.sharedTags ?? []), ...(peer.classifications ?? [])].join(' '),
+				distanceMiles: peer.distanceMiles,
+				purposeFitPct: matchPct(peer.score.purpose, 36)
+			}
+		);
+		const criteria = base.map((c) => {
+			const o = matchOverrides[`${peer.id}:${c.key}`];
+			return o === undefined ? c : { ...c, value: o, edited: true };
+		});
+		return { criteria, total: partnershipScore(criteria) };
+	}
+	function setLevel(peerId: string, key: CriterionKey, value: Level) {
+		matchOverrides = { ...matchOverrides, [`${peerId}:${key}`]: value };
+	}
+	function resetMatch(peerId: string) {
+		matchOverrides = Object.fromEntries(
+			Object.entries(matchOverrides).filter(([k]) => !k.startsWith(`${peerId}:`))
+		);
+	}
 	const purposeSuggestions = $derived(filterPurposeSuggestions(purposeQuery, 8));
 
 	onMount(() => {
@@ -628,7 +666,7 @@
 				class="ghost"
 				class:on={view === 'compare'}
 				onclick={() => (view = 'compare')}
-				>Compare{selected.length ? ` · ${selected.length}` : ''}</button
+				>Collaborate{selected.length ? ` · ${selected.length}` : ''}</button
 			>
 			<button
 				type="button"
@@ -1027,7 +1065,7 @@
 				<article>
 					<h2>OpenRouter LLM</h2>
 					<p class="muted">
-						Optional AI briefs on Compare via <code>/api/brief</code>. Public register text only
+						Optional AI briefs on Collaborate via <code>/api/brief</code>. Public register text only
 						{data.aiReady ? ' — key configured.' : ' — add OPENROUTER_API_KEY for live AI.'}
 					</p>
 					<a href="https://openrouter.ai/models" target="_blank" rel="noreferrer">Models</a>
@@ -1061,7 +1099,7 @@
 					<li>School/PTA noise filtered; top hits enriched from <code>.json</code> (trustees included).</li>
 					<li>postcodes.io places peers on the map; purpose/size/location scores rank the list.</li>
 					<li>Trustee graph links people ↔ charities in this result set (many-to-many).</li>
-					<li>Compare can call OpenRouter for a partnership brief.</li>
+					<li>Collaborate can call OpenRouter for a partnership brief.</li>
 				</ol>
 				<p class="muted" style="margin-top:0.85rem">
 					Workspace defaults, organisation profile and registration live on the
@@ -1478,11 +1516,91 @@
 					</p>
 				{/if}
 
+				<section class="complements" aria-labelledby="complements-title">
+					<h2 id="complements-title">Complementary services</h2>
+					<p class="muted">
+						Similarity tells you what charities share. Complementarity shows what you could do
+						together. Pairs come from a fixed table of services that work well side by side.
+					</p>
+					{#if !yourServices.length}
+						<p class="muted">
+							Search with a purpose or a charity number so we can tell which services you offer.
+						</p>
+					{:else}
+						<p class="your-services">
+							<span class="muted">You offer</span>
+							{#each yourServices as s}<span class="tag">{SERVICES[s].label}</span>{/each}
+						</p>
+						<ul class="complement-list">
+							{#each comparePeers as peer}
+								{@const comps = complementsBetween(
+									yourServices,
+									detectServices(
+										[peer.purpose, ...(peer.sharedTags ?? []), ...(peer.classifications ?? [])].join(' ')
+									)
+								)}
+								{#each comps as c}
+									<li>
+										<span class="comp-pair"
+											>{SERVICES[c.mine].label} <span aria-hidden="true">+</span>
+											<strong>{SERVICES[c.theirs].label}</strong></span
+										>
+										<span class="comp-arrow" aria-hidden="true">→</span>
+										<span class="comp-collab">{c.collaboration}</span>
+										<span class="muted comp-with">with {peer.name}</span>
+									</li>
+								{/each}
+							{:else}
+								<li class="muted">No complementary pairs yet.</li>
+							{/each}
+						</ul>
+					{/if}
+				</section>
+
 				<div class="compare-grid" style="--cols: {comparePeers.length}">
 					{#each comparePeers as peer}
+						{@const pm = partnership(peer)}
 						<article class="compare-card">
 							<h2>{peer.name}</h2>
 							<p class="muted">#{peer.number}</p>
+							<section class="pmatch" aria-label="Partnership match with {peer.name}">
+								<div class="pmatch-head">
+									<span>Partnership match</span>
+									<strong class="pmatch-score">{pm.total}<small>/100</small></strong>
+								</div>
+								<ul class="pmatch-list">
+									{#each pm.criteria as c}
+										<li>
+											<div class="pmatch-row">
+												<span class="pmatch-label"
+													>{c.label} <small class="muted">{Math.round(c.weight * 100)}%</small></span
+												>
+												<div class="seg" role="radiogroup" aria-label={c.label}>
+													{#each LEVELS as l}
+														<button
+															type="button"
+															role="radio"
+															aria-checked={c.value === l.value}
+															class:on={c.value === l.value}
+															onclick={() => setLevel(peer.id, c.key, l.value)}>{l.label}</button
+														>
+													{/each}
+												</div>
+											</div>
+											<p class="pmatch-reason muted">{c.reason}</p>
+										</li>
+									{/each}
+								</ul>
+								<div class="pmatch-foot">
+									<button type="button" class="linkish" onclick={() => resetMatch(peer.id)}
+										>Reset</button
+									>
+									<p class="muted">
+										Rule-based estimate, not the chance a partnership will work. Community need is
+										illustrative until Place data is connected.
+									</p>
+								</div>
+							</section>
 							<table>
 								<tbody>
 									<tr><th>Income</th><td>{money(peer.income)}</td></tr>
@@ -1578,7 +1696,7 @@
 						<h2>Map</h2>
 						<p class="muted">
 							{data.mapPoints.filter((p) => p.kind === 'peer').length} on map
-							{#if selected.length}· {selected.length} in compare{/if}
+							{#if selected.length}· {selected.length} shortlisted{/if}
 						</p>
 					</div>
 					<div class="map-stage">
@@ -1614,7 +1732,7 @@
 											class="act act-compare"
 											class:on={selected.includes(mapSpotlight.id)}
 											onclick={() => toggleCompare(mapSpotlight.id)}
-											>{selected.includes(mapSpotlight.id) ? 'In compare' : 'Compare'}</button
+											>{selected.includes(mapSpotlight.id) ? 'Shortlisted' : 'Shortlist'}</button
 										>
 										<button
 											type="button"
@@ -1754,7 +1872,7 @@
 															d="M7 4h3v16H7V4Zm7 0h3v16h-3V4ZM3 8h3v12H3V8Zm15 0h3v12h-3V8Z"
 														/></svg
 													>
-													{selected.includes(peer.id) ? 'In compare' : 'Compare'}
+													{selected.includes(peer.id) ? 'Shortlisted' : 'Shortlist'}
 												</button>
 												<a class="act-link" href={peer.href} target="_blank" rel="noreferrer"
 													>Profile</a
@@ -1783,13 +1901,13 @@
 				<h2 id="start-title">Find charities like yours</h2>
 				<p class="muted">
 					Describe what a charity does and where it works. You get similar organisations ranked by
-					purpose, size and distance, on a map, ready to compare side by side.
+					purpose, size and distance, on a map, ready to shortlist as possible partners.
 				</p>
 			</div>
 			<ol class="start-steps">
 				<li><span class="step-n">1</span><div><strong>Search</strong><span class="muted">Purpose in plain words, plus a postcode or charity number.</span></div></li>
 				<li><span class="step-n">2</span><div><strong>Scan the matches</strong><span class="muted">Each peer shows how well purpose, size and location fit.</span></div></li>
-				<li><span class="step-n">3</span><div><strong>Compare</strong><span class="muted">Add peers to a shortlist and see them side by side.</span></div></li>
+				<li><span class="step-n">3</span><div><strong>Collaborate</strong><span class="muted">Shortlist peers, see how well each could partner with you and which services complement yours.</span></div></li>
 			</ol>
 			<div class="start-examples">
 				<p class="muted">Try an example</p>
@@ -3576,5 +3694,136 @@
 		.workspace.loading {
 			transition: none;
 		}
+	}
+	.complements {
+		display: grid;
+		gap: 0.6rem;
+		padding: 1rem 1.1rem;
+		margin: 1rem 0;
+		background: var(--surface);
+		border: 1px solid var(--line);
+		border-radius: var(--radius-lg);
+	}
+	.complements h2 {
+		font-size: 1.15rem;
+		margin: 0;
+	}
+	.complements > p {
+		margin: 0;
+		max-width: 70ch;
+	}
+	.your-services {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0.35rem;
+		margin: 0;
+	}
+	.complement-list {
+		list-style: none;
+		margin: 0;
+		padding: 0;
+		display: grid;
+		gap: 0.4rem;
+	}
+	.complement-list li {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: baseline;
+		gap: 0.4rem 0.6rem;
+		padding: 0.55rem 0.75rem;
+		border-radius: var(--radius);
+		background: var(--fit-size-soft);
+	}
+	.comp-arrow {
+		color: var(--mute);
+	}
+	.comp-collab {
+		font-weight: 600;
+		color: var(--fit-size);
+	}
+	.comp-with {
+		font-size: 0.85rem;
+	}
+	.pmatch {
+		margin: 0.75rem 0;
+		padding: 0.75rem;
+		border-radius: var(--radius);
+		background: var(--accent-soft);
+		border: 1px solid var(--accent-line);
+	}
+	.pmatch-head {
+		display: flex;
+		justify-content: space-between;
+		align-items: baseline;
+		font-weight: 600;
+		font-size: 0.9rem;
+	}
+	.pmatch-score {
+		font-size: 1.6rem;
+		color: var(--accent-ink);
+		font-variant-numeric: tabular-nums;
+	}
+	.pmatch-score small {
+		font-size: 0.8rem;
+		color: var(--mute);
+		font-weight: 500;
+	}
+	.pmatch-list {
+		list-style: none;
+		margin: 0.5rem 0 0;
+		padding: 0;
+		display: grid;
+		gap: 0.5rem;
+	}
+	.pmatch-row {
+		display: flex;
+		flex-wrap: wrap;
+		justify-content: space-between;
+		align-items: center;
+		gap: 0.35rem;
+	}
+	.pmatch-label {
+		font-size: 0.85rem;
+		font-weight: 500;
+	}
+	.pmatch-reason {
+		margin: 0.15rem 0 0;
+		font-size: 0.78rem;
+		line-height: 1.35;
+	}
+	.seg {
+		display: inline-flex;
+		border: 1px solid var(--line-strong);
+		border-radius: var(--radius);
+		overflow: hidden;
+		background: var(--surface);
+	}
+	.seg button {
+		border: 0;
+		border-radius: 0;
+		background: transparent;
+		color: var(--ink-soft);
+		font-size: 0.75rem;
+		padding: 0.25rem 0.55rem;
+		min-height: 0;
+	}
+	.seg button + button {
+		border-left: 1px solid var(--line);
+	}
+	.seg button.on,
+	.seg button.on:hover:not(:disabled) {
+		background: var(--accent);
+		color: #fff;
+	}
+	.pmatch-foot {
+		display: flex;
+		gap: 0.6rem;
+		align-items: baseline;
+		margin-top: 0.6rem;
+	}
+	.pmatch-foot p {
+		margin: 0;
+		font-size: 0.75rem;
 	}
 </style>
