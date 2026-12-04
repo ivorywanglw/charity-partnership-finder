@@ -990,7 +990,12 @@
 
 	{#if fundersOpened}
 		<section class="workspace-funders" hidden={view !== 'funders'} aria-label="Funders">
-			<WorkspaceFunders href={fundersHref} active={view === 'funders'} onChangePeers={() => (view = 'workspace')} />
+			<WorkspaceFunders
+				href={fundersHref}
+				active={view === 'funders'}
+				onChangePeers={() => (view = 'workspace')}
+				partners={comparePeers.map((p) => ({ name: p.name, purpose: p.purpose ?? '', income: p.income ?? null }))}
+			/>
 		</section>
 	{/if}
 
