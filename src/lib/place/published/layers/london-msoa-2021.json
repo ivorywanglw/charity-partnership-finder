@@ -1,0 +1,57 @@
+{
+  "id": "london-msoa-2021",
+  "title": "MSOAs (2021)",
+  "description": "Middle layer Super Output Areas: groups of LSOAs with 5,000 to 15,000 residents.",
+  "kind": "polygon",
+  "schema": "area-boundaries",
+  "url": "/place/layers/london-msoa-2021.geojson",
+  "bytes": 1623952,
+  "sha256": "8dd55d8de1bc62dd44f1d67a60c7e07ce04a1c220bba771eeb68fb830c840761",
+  "feature_count": 1002,
+  "public": true,
+  "order": 16,
+  "default_visible": false,
+  "min_zoom": 10,
+  "max_zoom": 19,
+  "modes": [
+    "around",
+    "needs",
+    "expansion"
+  ],
+  "feature_id_property": "code",
+  "label_property": "name",
+  "style": {
+    "color": "#6d28d9",
+    "weight": 1,
+    "fill_color": "#7c3aed",
+    "fill_opacity": 0.03
+  },
+  "legend": [
+    {
+      "label": "MSOA 2021 boundary",
+      "swatch": "outline",
+      "color": "#6d28d9"
+    }
+  ],
+  "constants": {
+    "geography_type": "msoa",
+    "boundary_version": "MSOA December 2021 (dissolved from OA 2021 BGC V2)"
+  },
+  "provenance": {
+    "source_id": "ons-msoa-2021-from-oa-bgc-v2",
+    "title": "Middle layer Super Output Areas (2021), from Output Areas (December 2021) Boundaries EW BGC (V2)",
+    "publisher": "Office for National Statistics (Open Geography Portal)",
+    "source_url": "https://services1.arcgis.com/ESMARspQHYMw9BZ9/arcgis/rest/services/OA_2021_EW_BGC_V2_RUC/FeatureServer/0",
+    "licence": "OGL-UK-3.0",
+    "licence_url": "https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/",
+    "attribution": "Source: Office for National Statistics licensed under the Open Government Licence v.3.0. Contains OS data © Crown copyright and database right 2026.",
+    "retrieved_at": "2026-12-04",
+    "as_of": "2026-01-05",
+    "period": "Boundaries as at 31 December 2021",
+    "resolution": "msoa",
+    "boundary_version": "MSOA December 2021 (dissolved from OA 2021 BGC V2)",
+    "method": "Downloaded ONS Output Areas 2021 (BGC V2: generalised to 20 m and clipped to the coastline) for London; dissolved them to LSOA 2021 and then MSOA 2021 codes with the ONS OA 2021 to LSOA to MSOA to LAD exact-fit lookup (V3), so every MSOA nests in one borough; reprojected from British National Grid to WGS84 (OSGB36 to WGS 84 Helmert, about 2 m); snap-rounded coordinates to 5 decimal places (about 1 m) with no further simplification, because the BGC source is already generalised. For display only: do not compute areas or run spatial joins on this file.",
+    "evidence_type": "reference_geography",
+    "suppression": "none: boundaries have no suppressed values"
+  }
+}
