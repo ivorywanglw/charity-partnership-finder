@@ -17,6 +17,32 @@ function niceStep(span: number, count: number): number {
 	return (f >= Math.sqrt(50) ? 10 : f >= Math.sqrt(10) ? 5 : f >= Math.sqrt(2) ? 2 : 1) * pow;
 }
 
+/** Linear-interpolation quantile of an ascending-sorted array. */
+function quantile(sorted: number[], p: number): number {
+	const h = (sorted.length - 1) * p;
+	const lo = Math.floor(h);
+	const hi = Math.ceil(h);
+	return sorted[lo] + (sorted[hi] - sorted[lo]) * (h - lo);
+}
+
+/**
+ * Upper end for a plot axis that keeps one extreme value from squashing the rest (e.g. the City of
+ * London, with about 8,600 residents, next to boroughs of 200,000 or more). Returns the largest value
+ * within the far-out fence (Q3 + 3 × IQR), or null when no value lies beyond it. Display only: class
+ * breaks always use every value.
+ */
+export function axisCap(values: readonly number[]): number | null {
+	const sorted = values.filter((v) => Number.isFinite(v)).sort((a, b) => a - b);
+	if (sorted.length < 4) return null;
+	const q1 = quantile(sorted, 0.25);
+	const q3 = quantile(sorted, 0.75);
+	const fence = q3 + 3 * (q3 - q1);
+	const within = sorted.filter((v) => v <= fence);
+	const top = within.at(-1);
+	// A cap of zero (or below) would push every positive value off the plot: show them all instead.
+	return within.length < sorted.length && top !== undefined && top > 0 ? top : null;
+}
+
 /** Domain widened to nice round ends, plus evenly spaced ticks inside it. */
 export function niceDomain(min: number, max: number, count = 4): { domain: [number, number]; ticks: number[] } {
 	if (!Number.isFinite(min) || !Number.isFinite(max)) return { domain: [0, 1], ticks: [0, 1] };
