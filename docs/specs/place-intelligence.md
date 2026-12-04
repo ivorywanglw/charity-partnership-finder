@@ -162,10 +162,11 @@ No new hosted database. Lookups that depend on user input call public APIs direc
 
 ### Architecture
 
-- **APIs first.** Sources with public APIs are called on demand from the Worker, with responses cached in D1: postcodes.io, **CharityBase GraphQL API (primary charity source)**, Find that Charity, Open Referral UK and other service directories, OHID Fingertips, Nomis, ONS Open Geography feature services, OSM Overpass, NHS ODS, CQC, 360Giving Datastore. No relevant MCP servers exist for these sources (checked 2026-12-04).
-- **Bulk-only sources** (GeoDS Unified Census, Overture Places GeoParquet read remotely from S3, GIAS, IMD, UK-CAT, and the Charity Commission trustee and area-of-operation extracts only where CharityBase lacks those fields) are processed by a Python pipeline (uv, DuckDB with the spatial extension, Polars, Pandera). DuckDB is an embedded file database, so nothing is hosted. Raw downloads are temporary and gitignored.
+- **APIs first.** Sources with public APIs are called on demand from the Worker, with responses cached in D1: postcodes.io, **OpenCharities JSON API (primary charity source, already used by the workspace)**, CharityBase and Find that Charity as fallbacks for missing fields, Open Referral UK and other service directories, OHID Fingertips, Nomis, ONS Open Geography feature services, OSM Overpass, NHS ODS, CQC. Historical grants are not fetched by Place: they come from the funder module's D1 grant library (see Grants below). No relevant MCP servers exist for these sources (checked 2026-12-04).
+- **Bulk-only sources** (GeoDS Unified Census, Overture Places GeoParquet read remotely from S3, GIAS, IMD, UK-CAT, and the Charity Commission trustee and area-of-operation extracts only where OpenCharities and CharityBase lack those fields) are processed by a Python pipeline (uv, DuckDB with the spatial extension, Polars, Pandera). DuckDB is an embedded file database, so nothing is hosted. Raw downloads are temporary and gitignored.
 - Spatial work (point-in-polygon, aggregation to borough, service-area intersection) runs in DuckDB spatial inside the pipeline, not in the browser or the Worker. There is no ad-hoc spatial query on user-drawn shapes.
 - Outputs go only to bindings the hack-day app already provides: tables to **D1**, large map layers (GeoJSON or PMTiles) to **R2** or static assets. Writes to D1/R2 happen through GitHub Actions, since the contributor has no Cloudflare account access.
+- D1 tables follow the funder module's grant-library pattern: the pipeline builds a snapshot, an importer creates versioned `place_*` tables, and a `place_meta` table holds the active pointer, switched only after counts are verified. Place's importer never touches other modules' tables. Locally it writes to `wrangler` D1 emulation.
 - The pipeline separates computation from export, so GeoJSON can later become PMTiles without changing the analysis.
 - D1 also holds first-party data (phase 6), with an audit trail on every write. Magic-link sign-in uses the existing EMAIL binding.
 - A new place-data module provides a single query interface over the published data, and it works in both the browser and the Worker. Operations it exposes:
@@ -206,8 +207,8 @@ No new hosted database. Lookups that depend on user input call public APIs direc
 - **Community assets**: asset type, location, operator where known, source, and licence. **Overture Maps Places (GeoParquet) is the primary source**; OpenStreetMap supplements it (libraries, community centres, places of worship, public spaces), deduplicated against Overture by proximity and name with match confidence kept. Also NHS ODS, DfE GIAS, Sport England Active Places, Keep It in the Community (community-owned assets), and NaPTAN.
 - **Registered care services**: Care Quality Commission locations as a service-provision layer.
 - **Borough provision**: per borough, indicator and activity: relevant provision count, the provision source used (Open Referral UK or declared area of operation), and whether national charities are excluded.
-- **Relationships**: source, target, type (shared trustees, grant award, common funder, service complementarity), weight (shared-trustee count; grant count, total amount and year range), status (documented, calculated or inferred), and evidence references. Shared-trustee edges are computed from Charity Commission `trustee_id` and are published as counts only. No trustee names or IDs leave the pipeline.
-- **Grants**: from 360Giving, restricted to recipients matched to London organisations by charity number, deduplicated by grant identifier before any totals.
+- **Relationships**: source, target, type (shared trustees, grant award, common funder, service complementarity), weight (shared-trustee count; grant count, total amount and year range), status (documented, calculated or inferred), and evidence references. Shared-trustee edge counts reuse the workspace's existing trustees data (see Network); Place publishes counts only and shows no trustee names or IDs.
+- **Grants**: read from the funder module's D1 grant library (London GrantNav export, built and refreshed weekly on branch `feat/funder-data-updates`; recipient IDs are `GB-CHC-…`, the same form as workspace charity IDs). Place reads it and never writes it. Common-funder work (tickets 15 and 32) waits for that branch to merge.
 
 ### Need indicators
 
@@ -249,7 +250,7 @@ No new hosted database. Lookups that depend on user input call public APIs direc
   5. evidence of service complementarity.
 - Services are linked to charities by organisation identifier where present. Name-only matches carry a confidence value and are never silently merged.
 - Feed inventory (2026-12-04): **no London borough, GLA or London NHS body publishes a live open ORUK feed (0 of 33).** The only live ORUK feed with London content is London Sport's Open Sessions (HSDS-UK 3.0, CC BY 4.0, about 543 London physical-activity sessions, no organisation identifiers, organisation ids regenerated on every request, unreliable `total_items` and dates). Connected Kingston and Hounslow Connect publish open service directories in their own JSON format.
-- Decision: the ORUK service schema is the **internal format** for all service data. Open Sessions, Connected Kingston, Hounslow Connect and CQC registered locations are normalised into it. Links to charities are name/website matches with stored confidence, never identifier matches. Borough provision uses directory services for Kingston and Hounslow and falls back to declared areas of operation elsewhere.
+- Decision: the ORUK service schema is the **internal format** for all service data. Open Sessions, Connected Kingston, Hounslow Connect and CQC registered locations are normalised into it. Links to charities are name/website matches with stored confidence, never identifier matches. Connected Kingston and Hounslow Connect state no open data licence, so they are used for internal analysis only and stay out of published layers and the interface until the councils agree. Public borough provision uses Open Sessions and CQC where relevant and falls back to declared areas of operation elsewhere.
 
 ### Development data
 
@@ -264,7 +265,7 @@ No new hosted database. Lookups that depend on user input call public APIs direc
 
 - NAVCA local infrastructure members for London (e.g. borough CVSs) and local VCSE directories, as network hubs on the map and in the network.
 - UK Community Foundations (London's community foundations) as local funders.
-- Government Find a Grant and community foundation programmes as **current funding opportunities**, a separate entity from historical 360Giving grants, with status and deadline re-verified on every refresh.
+- Current funding opportunities are covered by the funder module (reviewed programme catalogue and live discovery on `/funders`); Place does not rebuild them. Local infrastructure and community foundation work waits for that module to merge.
 
 ### Network
 
