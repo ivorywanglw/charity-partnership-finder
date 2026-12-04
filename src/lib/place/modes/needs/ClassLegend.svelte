@@ -1,5 +1,6 @@
 <script lang="ts">
 	/** Quantile legend with value ranges, area counts and a separate "No data" swatch. */
+	import type { AreaLevel } from '#lib/place/types.js';
 	import { NO_DATA_COLOR, type Classification } from './classing.js';
 	import type { IndicatorUnit } from './data.js';
 	import { areaCount, formatRange } from './format.js';
@@ -8,8 +9,16 @@
 		classes,
 		unit,
 		measure,
-		level
-	}: { classes: Classification; unit: IndicatorUnit; measure: string; level: 'borough' | 'lsoa' } = $props();
+		level,
+		lowerIsWorse = false
+	}: {
+		classes: Classification;
+		unit: IndicatorUnit;
+		measure: string;
+		level: AreaLevel;
+		/** The palette runs dark to light because a lower value is worse (e.g. 1 = most deprived). */
+		lowerIsWorse?: boolean;
+	} = $props();
 
 	const uid = $props.id();
 </script>
@@ -35,8 +44,11 @@
 	</ul>
 	<p class="note">
 		{classes.bins.length}
-		{classes.bins.length === 1 ? 'group' : 'groups'} with about the same number of areas each (quantiles). Darker
-		means a higher value. No data means missing or suppressed, not zero.
+		{classes.bins.length === 1 ? 'group' : 'groups'} with about the same number of areas each (quantiles).
+		{lowerIsWorse
+			? 'Darker means a lower value, which for this indicator means more deprived.'
+			: 'Darker means a higher value.'}
+		No data means suppressed, missing or not published, not zero.
 	</p>
 </figure>
 

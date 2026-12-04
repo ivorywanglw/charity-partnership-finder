@@ -1,27 +1,56 @@
 <script lang="ts">
-	/** Search and pick one indicator, grouped by theme. */
-	import { THEME_ORDER, type Indicator } from './data.js';
-	import { LEVEL_PLURAL, measureLabel } from './format.js';
+	/**
+	 * Search and pick one indicator from the real registry, grouped by theme. The short list shows
+	 * the registry's featured indicators; "Show all" or a search covers every indicator.
+	 */
+	import type { Indicator, IndicatorTheme } from './data.js';
+	import { EVIDENCE_LABEL, LEVEL_PLURAL, measureLabel } from './format.js';
 
 	let {
 		indicators,
+		themes,
 		selectedId,
 		onSelect
-	}: { indicators: Indicator[]; selectedId: string | null; onSelect: (id: string) => void } = $props();
+	}: {
+		indicators: Indicator[];
+		themes: IndicatorTheme[];
+		selectedId: string | null;
+		onSelect: (id: string) => void;
+	} = $props();
 
 	const uid = $props.id();
 	let query = $state('');
+	let showAll = $state(false);
 
+	const featuredCount = $derived(indicators.filter((i) => i.featured).length);
 	const groups = $derived.by(() => {
 		const q = query.trim().toLowerCase();
-		const matches = (i: Indicator) =>
-			!q || [i.label, i.theme, i.description, i.source_name].some((s) => s.toLowerCase().includes(q));
-		return THEME_ORDER.map((theme) => ({
-			theme,
-			items: indicators.filter((i) => i.theme === theme && matches(i))
-		})).filter((g) => g.items.length > 0);
+		const visible = (i: Indicator) =>
+			q
+				? [i.label, i.theme_label, i.source_name, i.id].some((s) => s.toLowerCase().includes(q))
+				: showAll || i.featured || i.id === selectedId;
+		const known = new Set(themes.map((t) => t.id));
+		const ordered = [
+			...themes,
+			...[...new Set(indicators.map((i) => i.theme))]
+				.filter((id) => !known.has(id))
+				.map((id) => ({ id, label: indicators.find((i) => i.theme === id)?.theme_label ?? id }))
+		];
+		return ordered
+			.map((theme) => ({
+				theme,
+				items: indicators.filter((i) => i.theme === theme.id && visible(i))
+			}))
+			.filter((g) => g.items.length > 0);
 	});
 	const shown = $derived(groups.reduce((n, g) => n + g.items.length, 0));
+
+	function levelsText(i: Indicator): string {
+		const native = `by ${LEVEL_PLURAL[i.native_resolution]}`;
+		return i.native_resolution !== 'borough' && i.levels.includes('borough')
+			? `${native}, borough summary`
+			: native;
+	}
 </script>
 
 <div class="picker">
@@ -29,19 +58,27 @@
 	<input
 		id="{uid}-search"
 		type="search"
-		placeholder="Search, e.g. care, housing, Census"
+		placeholder="Search, e.g. care, housing, Census, IMD"
 		autocomplete="off"
 		aria-controls="{uid}-list"
 		aria-describedby="{uid}-count"
 		bind:value={query}
 	/>
-	<p id="{uid}-count" class="sr-only" aria-live="polite">
-		{shown} of {indicators.length} indicators shown
-	</p>
+	<div class="picker-bar">
+		<label class="all">
+			<input type="checkbox" bind:checked={showAll} disabled={query.trim() !== ''} />
+			Show all {indicators.length} indicators
+		</label>
+		<span id="{uid}-count" class="count" aria-live="polite">
+			{shown} of {indicators.length} shown{!showAll && !query.trim()
+				? ` (${featuredCount} featured)`
+				: ''}
+		</span>
+	</div>
 	<div class="picker-list" id="{uid}-list">
-		{#each groups as group (group.theme)}
+		{#each groups as group (group.theme.id)}
 			<fieldset>
-				<legend>{group.theme}</legend>
+				<legend>{group.theme.label}</legend>
 				{#each group.items as item (item.id)}
 					<label class="option" class:checked={item.id === selectedId}>
 						<input
@@ -53,7 +90,11 @@
 						/>
 						<span class="option-text">
 							<span class="option-label">{item.label}</span>
-							<span class="option-meta">{measureLabel(item)} · by {LEVEL_PLURAL[item.native_resolution]}</span>
+							<span class="option-meta">
+								{measureLabel(item)} · {levelsText(item)}{item.evidence_type === 'composite_index'
+									? ` · ${EVIDENCE_LABEL.composite_index}`
+									: ''}
+							</span>
 						</span>
 					</label>
 				{/each}
@@ -73,6 +114,25 @@
 		font-size: 0.85rem;
 		padding: 0.4rem 0.6rem;
 	}
+	.picker-bar {
+		display: flex;
+		flex-wrap: wrap;
+		justify-content: space-between;
+		gap: 0.2rem 0.6rem;
+		align-items: center;
+	}
+	.all {
+		display: inline-flex;
+		gap: 0.35rem;
+		align-items: center;
+		font-size: 0.76rem;
+		color: var(--ink-soft);
+		cursor: pointer;
+	}
+	.count {
+		font-size: 0.72rem;
+		color: var(--mute);
+	}
 	.picker-list {
 		max-height: 15rem;
 		overflow: auto;
@@ -85,6 +145,7 @@
 		border: 0;
 		margin: 0;
 		padding: 0.3rem 0 0;
+		min-width: 0;
 	}
 	legend {
 		padding: 0 0.3rem;
@@ -125,21 +186,11 @@
 	.option-meta {
 		font-size: 0.72rem;
 		color: var(--mute);
+		overflow-wrap: anywhere;
 	}
 	.empty {
 		margin: 0.5rem 0.4rem;
 		font-size: 0.82rem;
 		color: var(--mute);
-	}
-	.sr-only {
-		position: absolute;
-		width: 1px;
-		height: 1px;
-		padding: 0;
-		margin: -1px;
-		overflow: hidden;
-		clip: rect(0, 0, 0, 0);
-		white-space: nowrap;
-		border: 0;
 	}
 </style>

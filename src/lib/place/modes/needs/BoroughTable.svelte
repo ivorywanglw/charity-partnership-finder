@@ -1,45 +1,55 @@
 <script lang="ts">
 	/** Borough summary table: the accessible alternative to the borough map and the paired bars. */
 	import type { SelectedArea } from '#lib/place/types.js';
-	import type { AreaValue, Indicator, ProvisionRow } from './data.js';
-	import { BASIS_LABEL, BASIS_SHORT, aggregateRate, formatCount, formatValue, measureLabel } from './format.js';
+	import type { IndicatorValues, ProvisionCounts } from './data.js';
+	import { aggregateRate, formatCount, formatValue, hasFraction, measureLabel } from './format.js';
 
 	let {
-		indicator,
-		rows,
-		provisionRows,
+		values,
+		provision,
 		activityLabel,
 		selectedCode,
 		onSelect
 	}: {
-		indicator: Indicator;
-		rows: AreaValue[];
-		provisionRows: ProvisionRow[] | null;
+		/** Borough values (native or the borough summary). */
+		values: IndicatorValues;
+		provision: ProvisionCounts | null;
 		activityLabel: string;
 		selectedCode: string | null;
 		onSelect: (area: SelectedArea) => void;
 	} = $props();
 
 	const uid = $props.id();
-	const provisionByCode = $derived(new Map((provisionRows ?? []).map((r) => [r.code, r])));
-	const sorted = $derived([...rows].sort((a, b) => a.name.localeCompare(b.name, 'en-GB')));
-	const london = $derived(aggregateRate(rows));
+	const measure = $derived(values.measure);
+	const provisionByCode = $derived(new Map((provision?.rows ?? []).map((r) => [r.code, r])));
+	const sessions = $derived(provision?.sessions_relevant ?? false);
+	const sorted = $derived([...values.rows].sort((a, b) => a.name.localeCompare(b.name, 'en-GB')));
+	/** Numerator and denominator columns only for rates. */
+	const fractions = $derived(values.rows.some((r) => hasFraction(r, measure)));
+	const london = $derived(
+		fractions ? aggregateRate(values.rows, values.indicator.multiplier) : null
+	);
 </script>
 
 <div class="table-wrap" role="region" aria-labelledby="{uid}-caption">
 	<table>
 		<caption id="{uid}-caption">
-			{indicator.label} and listed services for {activityLabel}, by borough. Illustrative values, not real.
-			Listed services are not added up for London: one service can count in several boroughs.
+			{values.label} and local charities for {activityLabel}, by borough, in alphabetical order.
+			Local charity counts are not added up for London: one charity can list several boroughs.
 		</caption>
 		<thead>
 			<tr>
 				<th scope="col">Borough</th>
-				<th scope="col" class="num">Value <span class="unit">({measureLabel(indicator)})</span></th>
-				<th scope="col" class="num">Number</th>
-				<th scope="col" class="num">Out of <span class="unit">({indicator.denominator_label})</span></th>
-				<th scope="col" class="num">Listed services</th>
-				<th scope="col">Counted from</th>
+				<th scope="col" class="num">Value <span class="unit">({measureLabel(measure)})</span></th>
+				{#if fractions}
+					<th scope="col" class="num">Number</th>
+					<th scope="col" class="num">
+						Out of <span class="unit">({measure.denominator_noun})</span>
+					</th>
+				{/if}
+				<th scope="col" class="num">Local charities</th>
+				<th scope="col" class="num">Out of <span class="unit">(all local charities)</span></th>
+				{#if sessions}<th scope="col" class="num">Open Sessions</th>{/if}
 			</tr>
 		</thead>
 		<tbody>
@@ -51,27 +61,41 @@
 							type="button"
 							class="area-link"
 							aria-pressed={row.code === selectedCode}
-							onclick={() => onSelect({ code: row.code, name: row.name, level: 'borough' })}>{row.name}</button
+							onclick={() => onSelect({ code: row.code, name: row.name, level: 'borough' })}
 						>
+							{row.name}
+						</button>
 					</th>
-					<td class="num" class:nodata={row.value === null}>{formatValue(row.value, indicator.unit)}</td>
-					<td class="num" class:nodata={row.numerator === null}>{formatCount(row.numerator)}</td>
-					<td class="num" class:nodata={row.denominator === null}>{formatCount(row.denominator)}</td>
+					<td class="num" class:nodata={row.value === null}>
+						{formatValue(row.value, measure.unit)}
+					</td>
+					{#if fractions}
+						<td class="num" class:nodata={row.numerator === null}>{formatCount(row.numerator)}</td>
+						<td class="num" class:nodata={row.denominator === null}>
+							{formatCount(row.denominator)}
+						</td>
+					{/if}
 					<td class="num" class:nodata={p?.count == null}>{formatCount(p?.count)}</td>
-					<td class="basis" title={p ? BASIS_LABEL[p.basis] : undefined}>{p ? BASIS_SHORT[p.basis] : 'No data'}</td>
+					<td class="num" class:nodata={p?.total == null}>{formatCount(p?.total)}</td>
+					{#if sessions}<td class="num" class:nodata={p?.sessions == null}>
+							{formatCount(p?.sessions)}
+						</td>{/if}
 				</tr>
 			{/each}
 		</tbody>
-		<tfoot>
-			<tr>
-				<th scope="row">London (boroughs with data)</th>
-				<td class="num">{formatValue(london?.value, indicator.unit)}</td>
-				<td class="num">{formatCount(london?.numerator)}</td>
-				<td class="num">{formatCount(london?.denominator)}</td>
-				<td class="num unit">Not added up</td>
-				<td></td>
-			</tr>
-		</tfoot>
+		{#if london}
+			<tfoot>
+				<tr>
+					<th scope="row">London (boroughs with data)</th>
+					<td class="num">{formatValue(london.value, measure.unit)}</td>
+					<td class="num">{formatCount(london.numerator)}</td>
+					<td class="num">{formatCount(london.denominator)}</td>
+					<td class="num unit">Not added up</td>
+					<td></td>
+					{#if sessions}<td></td>{/if}
+				</tr>
+			</tfoot>
+		{/if}
 	</table>
 </div>
 
@@ -116,21 +140,16 @@
 	}
 	tbody th {
 		font-weight: 600;
+		min-width: 8rem;
 	}
 	tfoot th,
 	tfoot td {
 		font-weight: 700;
 		background: var(--surface);
 	}
-	.num,
-	.basis {
-		white-space: nowrap;
-	}
 	.num {
 		text-align: right;
-	}
-	tbody th {
-		min-width: 8rem;
+		white-space: nowrap;
 	}
 	.nodata {
 		font-style: italic;
