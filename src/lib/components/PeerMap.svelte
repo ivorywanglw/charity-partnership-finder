@@ -1,6 +1,24 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
+	import { onMount, untrack } from 'svelte';
+	import type { Feature, FeatureCollection } from 'geojson';
 	import { MAP_REGIONS, type MapBounds, type MapPoint } from '#lib/data/peers.js';
+	import { place } from '#lib/place/state.svelte.js';
+	import type {
+		LineLayer,
+		PlaceLayer,
+		PointItem,
+		PointLayer,
+		PolygonLayer
+	} from '#lib/place/types.js';
+	import { loadGeoJson } from '#lib/place/shell/geo.js';
+	import {
+		LINE_STATUS_LABEL,
+		categoryColors,
+		clusterSize,
+		gridCluster,
+		lineDash,
+		lineWidth
+	} from '#lib/place/shell/style.js';
 
 	type Props = {
 		points: MapPoint[];
@@ -8,6 +26,8 @@
 		preferredBasemap?: 'modern' | 'osm';
 		preferredRegion?: (typeof MAP_REGIONS)[number]['id'];
 		onSelect?: (id: string) => void;
+		/** Optional Place layers, drawn under the peer points. Absent or empty: today's map. */
+		placeLayers?: PlaceLayer[];
 	};
 
 	let {
@@ -15,7 +35,8 @@
 		activeId = null,
 		preferredBasemap = 'modern',
 		preferredRegion = 'uk',
-		onSelect
+		onSelect,
+		placeLayers = []
 	}: Props = $props();
 
 	let mapEl: HTMLDivElement | undefined = $state();
@@ -199,6 +220,246 @@
 		}
 	}
 
+	// ---- Place layers -------------------------------------------------------------------
+	// Each layer gets its own feature group in a pane below the peer points (overlayPane, 400):
+	// polygons 350, lines 360, points 370. Layers are keyed by id and rebuilt only when the layer
+	// object changes, so a mode republishing one layer does not refetch the others.
+	const PLACE_PANES = {
+		polygon: 'placePolygons',
+		lines: 'placeLines',
+		points: 'placePoints'
+	} as const;
+
+	type PlaceEntry = {
+		source: PlaceLayer;
+		group: import('leaflet').FeatureGroup;
+		restyle?: () => void;
+		redraw?: () => void;
+	};
+
+	let placeEntries = new Map<string, PlaceEntry>();
+	let placePanesReady = false;
+	let placeZoomBound = false;
+	let placeFitted = false;
+	let selectedAreaCode: string | null = null;
+	let placeError = $state<string | null>(null);
+
+	function safeHref(href: string | undefined) {
+		return href && /^(https?:\/\/|\/)/i.test(href) ? href : null;
+	}
+
+	function ensurePlacePanes() {
+		if (!map || placePanesReady) return;
+		const make = (name: string, z: number) => {
+			const pane = map!.createPane(name);
+			pane.style.zIndex = String(z);
+		};
+		make(PLACE_PANES.polygon, 350);
+		make(PLACE_PANES.lines, 360);
+		make(PLACE_PANES.points, 370);
+		placePanesReady = true;
+	}
+
+	function onPlaceZoom() {
+		for (const entry of placeEntries.values()) entry.redraw?.();
+	}
+
+	function orderPlaceLayers() {
+		for (const layer of untrack(() => placeLayers)) placeEntries.get(layer.id)?.group.bringToFront();
+	}
+
+	function syncPlaceLayers(layers: PlaceLayer[]) {
+		if (!map || !Lref) return;
+		const wanted = new Map(layers.map((l) => [l.id, l]));
+		for (const [id, entry] of placeEntries) {
+			if (wanted.get(id) === entry.source) continue;
+			entry.group.remove();
+			placeEntries.delete(id);
+		}
+		if (!layers.length) return;
+		ensurePlacePanes();
+		if (!placeZoomBound) {
+			map.on('zoomend', onPlaceZoom);
+			placeZoomBound = true;
+		}
+		for (const source of layers) {
+			if (placeEntries.has(source.id)) continue;
+			const entry: PlaceEntry = { source, group: Lref.featureGroup().addTo(map) };
+			placeEntries.set(source.id, entry);
+			const layer = $state.snapshot(source) as PlaceLayer;
+			if (layer.kind === 'polygon') drawPolygons(layer, entry);
+			else if (layer.kind === 'points') drawPoints(layer, entry);
+			else drawLines(layer, entry);
+		}
+		orderPlaceLayers();
+	}
+
+	function drawPolygons(layer: PolygonLayer, entry: PlaceEntry) {
+		const L = Lref!;
+		const s = layer.style ?? {};
+		const base = s.color ?? '#0f766e';
+		const fillOpacity = s.fill_opacity ?? (layer.fillByCode ? 0.65 : 0.08);
+		const propsOf = (f?: Feature) => (f?.properties ?? {}) as Record<string, unknown>;
+		const codeOf = (f?: Feature) => {
+			const v = propsOf(f)[layer.featureIdProperty];
+			return v == null ? '' : String(v);
+		};
+		const labelOf = (f?: Feature) => {
+			const v = layer.labelProperty ? propsOf(f)[layer.labelProperty] : null;
+			return v == null || v === '' ? codeOf(f) : String(v);
+		};
+		const styleFor = (f?: Feature): import('leaflet').PathOptions => {
+			const code = codeOf(f);
+			const selected = Boolean(layer.selectable && code && code === selectedAreaCode);
+			return {
+				color: selected ? '#0f2f2c' : base,
+				weight: (s.weight ?? 1.2) + (selected ? 1.8 : 0),
+				opacity: 0.9,
+				dashArray: s.dash,
+				fillColor: layer.fillByCode?.[code] ?? s.fill_color ?? base,
+				fillOpacity: selected && !layer.fillByCode ? Math.max(fillOpacity, 0.16) : fillOpacity
+			};
+		};
+
+		const render = (fc: FeatureCollection) => {
+			if (!map || placeEntries.get(layer.id) !== entry) return;
+			const gj = L.geoJSON(fc, {
+				pane: PLACE_PANES.polygon,
+				style: (f) => styleFor(f),
+				onEachFeature: (f, lyr) => {
+					const code = codeOf(f);
+					const label = labelOf(f);
+					const extra = layer.tooltipByCode?.[code];
+					lyr.bindTooltip(
+						`<strong>${escapeHtml(label)}</strong>${extra ? `<br />${escapeHtml(extra)}` : ''}${
+							layer.illustrative ? '<br /><em>Illustrative data, not real</em>' : ''
+						}`,
+						{ sticky: true, direction: 'top', className: 'place-tip' }
+					);
+					if (layer.selectable && code) {
+						lyr.on('click', () => {
+							place.selectedArea = { code, name: label, level: layer.level ?? 'borough' };
+						});
+					}
+				}
+			});
+			gj.addTo(entry.group);
+			entry.restyle = () => gj.setStyle((f) => styleFor(f));
+			orderPlaceLayers();
+			if (!placeFitted && !untrack(() => points.length)) {
+				placeFitted = true;
+				const bounds = gj.getBounds();
+				if (bounds.isValid()) map.fitBounds(bounds, { padding: [24, 24], animate: false });
+			}
+		};
+
+		if (layer.data) render(layer.data);
+		else if (layer.url) {
+			loadGeoJson(layer.url)
+				.then(render)
+				.catch((e: Error) => {
+					console.error(e);
+					placeError = `${layer.title} could not be loaded.`;
+				});
+		}
+	}
+
+	function pointPopupHtml(p: PointItem, layer: PointLayer) {
+		const href = safeHref(p.href);
+		return `
+			<div class="pm-pop">
+				<span class="pm-kind">${escapeHtml(p.category.replace(/_/g, ' '))}</span>
+				<strong class="pm-title">${escapeHtml(p.label)}</strong>
+				${p.detail ? `<p class="pm-meta">${escapeHtml(p.detail)}</p>` : ''}
+				${layer.caveat ? `<p class="pm-caveat">${escapeHtml(layer.caveat)}</p>` : ''}
+				${layer.illustrative ? '<p class="pm-caveat">Illustrative data, not real</p>' : ''}
+				${href ? `<div class="pm-links"><a href="${escapeAttr(href)}" target="_blank" rel="noreferrer">Open</a></div>` : ''}
+			</div>
+		`;
+	}
+
+	function drawPoints(layer: PointLayer, entry: PlaceEntry) {
+		const L = Lref!;
+		const colors = categoryColors(
+			layer.points.map((p) => p.category),
+			layer.colorByCategory ?? {}
+		);
+		const draw = () => {
+			if (!map || placeEntries.get(layer.id) !== entry) return;
+			entry.group.clearLayers();
+			const zoom = map.getZoom();
+			const groups =
+				layer.cluster && zoom < 16
+					? gridCluster(layer.points, (lat, lng) => map!.project([lat, lng], zoom))
+					: layer.points.map((p) => ({ items: [p], lat: p.lat, lng: p.lng }));
+			for (const g of groups) {
+				if (g.items.length === 1) {
+					const p = g.items[0];
+					L.circleMarker([p.lat, p.lng], {
+						pane: PLACE_PANES.points,
+						radius: 5.5,
+						color: '#fff',
+						weight: 1.5,
+						fillColor: colors[p.category],
+						fillOpacity: 0.92
+					})
+						.bindPopup(pointPopupHtml(p, layer), {
+							className: 'peer-map-popup',
+							maxWidth: 280,
+							offset: [0, -4]
+						})
+						.addTo(entry.group);
+					continue;
+				}
+				const n = g.items.length;
+				const size = clusterSize(n);
+				const cluster = L.marker([g.lat, g.lng], {
+					pane: PLACE_PANES.points,
+					icon: L.divIcon({
+						className: 'place-cluster',
+						html: `<span>${n}</span>`,
+						iconSize: [size, size]
+					}),
+					title: `${n} places in ${layer.title}. Select to zoom in.`,
+					keyboard: true
+				});
+				cluster.on('click', () => {
+					if (!map) return;
+					const bounds = L.latLngBounds(g.items.map((p) => [p.lat, p.lng] as [number, number]));
+					if (bounds.getNorthEast().equals(bounds.getSouthWest())) {
+						map.setView(bounds.getCenter(), Math.min(zoom + 2, 18));
+					} else {
+						map.fitBounds(bounds, { padding: [40, 40], maxZoom: Math.min(zoom + 3, 18) });
+					}
+				});
+				cluster.addTo(entry.group);
+			}
+		};
+		if (layer.cluster) entry.redraw = draw;
+		draw();
+	}
+
+	function drawLines(layer: LineLayer, entry: PlaceEntry) {
+		const L = Lref!;
+		for (const line of layer.lines) {
+			L.polyline([line.from, line.to], {
+				pane: PLACE_PANES.lines,
+				color: layer.color ?? '#6d28d9',
+				weight: lineWidth(line.weight),
+				opacity: line.status === 'documented' ? 0.85 : 0.7,
+				dashArray: lineDash(line.status),
+				lineCap: 'round'
+			})
+				.bindTooltip(
+					`<strong>${escapeHtml(line.label)}</strong><br />${LINE_STATUS_LABEL[line.status]}${
+						layer.illustrative ? '<br /><em>Illustrative data, not real</em>' : ''
+					}`,
+					{ sticky: true, className: 'place-tip' }
+				)
+				.addTo(entry.group);
+		}
+	}
+
 	onMount(() => {
 		let cancelled = false;
 		let ro: ResizeObserver | null = null;
@@ -258,6 +519,9 @@
 			Lref = null;
 			tileLayers = [];
 			markersById.clear();
+			placeEntries.clear();
+			placePanesReady = false;
+			placeZoomBound = false;
 		};
 	});
 
@@ -267,6 +531,22 @@
 		if (!ready) return;
 		paint({ fit: true });
 		if (activeId) markersById.get(activeId)?.openPopup();
+	});
+
+	$effect(() => {
+		const layers = placeLayers;
+		if (!ready) return;
+		untrack(() => syncPlaceLayers(layers));
+	});
+
+	$effect(() => {
+		const code = place.selectedArea?.code ?? null;
+		if (!ready) return;
+		untrack(() => {
+			if (code === selectedAreaCode) return;
+			selectedAreaCode = code;
+			for (const entry of placeEntries.values()) entry.restyle?.();
+		});
 	});
 
 	$effect(() => {
@@ -301,7 +581,11 @@
 				{/if}
 			</p>
 		</div>
-		<div class="peer-map-frame" class:empty-map={!points.length}>
+		<div
+			class="peer-map-frame"
+			class:empty-map={!points.length}
+			class:has-place={placeLayers.length > 0}
+		>
 			<div
 				class="peer-map"
 				bind:this={mapEl}
@@ -314,10 +598,13 @@
 					<span><i class="swatch peer"></i> Peer</span>
 					<span><i class="swatch origin"></i> Postcode</span>
 				</div>
-			{:else}
+			{:else if !placeLayers.length}
 				<div class="empty-overlay">
 					<p class="muted">Matched peers will appear on the map after a search.</p>
 				</div>
+			{/if}
+			{#if placeError && placeLayers.length}
+				<p class="place-map-error" role="status">{placeError}</p>
 			{/if}
 		</div>
 	{/if}
@@ -563,6 +850,59 @@
 
 	:global(.peer-map-popup .pm-links) {
 		margin-top: 0.2rem;
+	}
+
+	:global(.peer-map-popup .pm-caveat) {
+		margin: 0;
+		color: #92400e;
+		font-size: 0.74rem;
+		font-weight: 600;
+	}
+
+	/* Place layers: let clicks reach areas in lower panes; interactive paths still catch them. */
+	.peer-map-frame.has-place :global(.leaflet-pane > svg) {
+		pointer-events: none;
+	}
+
+	.place-map-error {
+		position: absolute;
+		left: 0.7rem;
+		bottom: 0.7rem;
+		z-index: 500;
+		margin: 0;
+		padding: 0.3rem 0.55rem;
+		border-radius: 0.5rem;
+		background: rgba(255, 255, 255, 0.92);
+		border: 1px solid #fecaca;
+		color: #b91c1c;
+		font-size: 0.72rem;
+		font-weight: 600;
+	}
+
+	:global(.peer-map .place-tip) {
+		font: inherit;
+		font-size: 0.78rem;
+		line-height: 1.35;
+		color: #0f2f2c;
+		border-radius: 0.5rem;
+		border: 1px solid #d5e5e1;
+		box-shadow: 0 8px 20px rgba(15, 23, 42, 0.12);
+		padding: 0.35rem 0.55rem;
+	}
+
+	:global(.peer-map .place-cluster) {
+		display: grid;
+		place-items: center;
+		border-radius: 999px;
+		background: rgba(15, 118, 110, 0.88);
+		border: 2px solid #fff;
+		box-shadow:
+			0 0 0 1px rgba(15, 47, 44, 0.18),
+			0 6px 14px rgba(15, 23, 42, 0.16);
+		color: #fff;
+		font-size: 0.72rem;
+		font-weight: 700;
+		cursor: pointer;
 	}
 
 	:global(.peer-map-popup .pm-links a) {
