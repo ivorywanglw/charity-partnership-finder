@@ -1,0 +1,57 @@
+{
+  "id": "london-lsoa-2021",
+  "title": "LSOAs (2021)",
+  "description": "Lower layer Super Output Areas: neighbourhoods of about 1,500 people.",
+  "kind": "polygon",
+  "schema": "area-boundaries",
+  "url": "/place/layers/london-lsoa-2021.geojson",
+  "bytes": 3804650,
+  "sha256": "a704a57d1274bf244822cbcbbd831b273cd42e4e0c4709948241a034102ad12d",
+  "feature_count": 4994,
+  "public": true,
+  "order": 20,
+  "default_visible": true,
+  "min_zoom": 12,
+  "max_zoom": 19,
+  "modes": [
+    "around",
+    "needs",
+    "expansion"
+  ],
+  "feature_id_property": "code",
+  "label_property": "name",
+  "style": {
+    "color": "#475569",
+    "weight": 0.7,
+    "fill_color": "#64748b",
+    "fill_opacity": 0.03
+  },
+  "legend": [
+    {
+      "label": "LSOA 2021 boundary",
+      "swatch": "outline",
+      "color": "#475569"
+    }
+  ],
+  "constants": {
+    "geography_type": "lsoa",
+    "boundary_version": "LSOA December 2021 (dissolved from OA 2021 BGC V2)"
+  },
+  "provenance": {
+    "source_id": "ons-lsoa-2021-from-oa-bgc-v2",
+    "title": "Lower layer Super Output Areas (2021), from Output Areas (December 2021) Boundaries EW BGC (V2)",
+    "publisher": "Office for National Statistics (Open Geography Portal)",
+    "source_url": "https://services1.arcgis.com/ESMARspQHYMw9BZ9/arcgis/rest/services/OA_2021_EW_BGC_V2_RUC/FeatureServer/0",
+    "licence": "OGL-UK-3.0",
+    "licence_url": "https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/",
+    "attribution": "Source: Office for National Statistics licensed under the Open Government Licence v.3.0. Contains OS data © Crown copyright and database right 2021.",
+    "retrieved_at": "2026-12-04",
+    "as_of": "2026-01-05",
+    "period": "Boundaries as at 31 December 2021",
+    "resolution": "lsoa",
+    "boundary_version": "LSOA December 2021 (dissolved from OA 2021 BGC V2)",
+    "method": "Downloaded ONS Output Areas 2021 (BGC V2) intersecting a London envelope; dissolved them to their LSOA 2021 codes in DuckDB spatial; kept LSOAs whose point-on-surface lies in a London borough (that borough is the parent); simplified with a 10 m coverage-preserving tolerance; reprojected to WGS84 and rounded coordinates to 5 decimal places.",
+    "evidence_type": "reference_geography",
+    "suppression": "none: boundaries have no suppressed values"
+  }
+}
