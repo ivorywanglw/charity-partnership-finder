@@ -1,193 +1,251 @@
 /**
- * Place profile data. ILLUSTRATIVE: every function returns fake values, stable per charity,
- * marked `illustrative: true` with illustrative provenance. The signatures are the ones the
- * real API should keep (UK-CAT tags, register areas of operation, Open Referral UK services
- * from Open Sessions), so real data can replace the bodies without touching components.
+ * Place profile data from the real static exports (no API):
+ * - activity tags: UK-CAT tags on the charity's register profile (modelled by UK-CAT);
+ * - declared areas: the self-declared area of operation on the register (named London boroughs,
+ *   Throughout London, national), plus the registered address borough, which is never a service
+ *   location;
+ * - services: Open Sessions organisations matched to the charity by website or name. The match is
+ *   inferred, so every result carries its method and confidence.
+ *
+ * Every function takes an optional `fetchFn` (pass SvelteKit's `fetch` in load functions).
  */
-import { ILLUSTRATIVE, LONDON_BOROUGHS, fakePointsNear, seeded } from '../../fake.js';
-import type { Borough } from '../../boroughs.js';
+import { LONDON_BOROUGHS } from '../../boroughs.js';
+import {
+	getCharityProfile,
+	listUkcatCategories,
+	provenance as charitiesProvenance,
+	type CharityProfile
+} from '../../real/charities.js';
+import {
+	getServicesByOrganisation,
+	normaliseOrganisationName,
+	normaliseWebsite,
+	provenance as servicesProvenance,
+	type OrganisationMatch,
+	type Service as OpenSessionsService
+} from '../../real/services.js';
 import type { CharityRef, Provenance } from '../../types.js';
-import type {
-	ActivityTag,
-	DeclaredAreas,
-	PlaceProfile,
-	ScheduleRule,
-	Service,
-	ServiceLocation,
-	Sourced,
-	Weekday
+import {
+	groupActivityTags,
+	type ActivityGroup,
+	type ActivityTag,
+	type AreaRef,
+	type DeclaredAreas,
+	type PlaceProfile,
+	type RegisteredAddress,
+	type Service,
+	type ServiceMatch,
+	type Sourced
 } from './profile.js';
 
 export type { PlaceProfile } from './profile.js';
 
-export const TAGS_PROVENANCE: Provenance = {
-	...ILLUSTRATIVE,
-	source_id: 'illustrative-uk-cat',
-	title: 'Illustrative activity tags in the shape of UK-CAT (UK Charity Activity Tags)',
-	resolution: 'charity'
-};
+type Fetch = typeof fetch;
 
-export const AREAS_PROVENANCE: Provenance = {
-	...ILLUSTRATIVE,
-	source_id: 'illustrative-areas-of-operation',
-	title: 'Illustrative areas of operation in the shape of the charity register declaration',
-	resolution: 'borough'
-};
-
-export const SERVICES_PROVENANCE: Provenance = {
-	...ILLUSTRATIVE,
-	source_id: 'illustrative-open-sessions',
-	title: 'Illustrative services in the shape of Open Referral UK listings (Open Sessions)',
-	resolution: 'service'
-};
+/** A workspace charity. `website`, when the workspace has it, gives the strongest service match. */
+export type ProfileCharity = CharityRef & { website?: string | null };
 
 export const SERVICES_SOURCE = 'Open Sessions';
 
-const keyOf = (charity: CharityRef) => charity.number || charity.id;
+/** Provenance `source_id` prefixes in the charities export, one per part of the profile. */
+export const SOURCE_PREFIX = {
+	tags: 'ukcat-',
+	areas: 'ccew-register-',
+	registered: 'ccew-registered-address-'
+} as const;
 
-const TAGS: (ActivityTag & { words: string[] })[] = [
-	{ code: 'CYP', label: 'Children and young people', words: ['child', 'young', 'youth', 'school'] },
-	{ code: 'OLD', label: 'Older people', words: ['older', 'elderly', 'age', 'retire'] },
-	{ code: 'EDU', label: 'Education and training', words: ['educat', 'learn', 'train', 'skill'] },
-	{ code: 'HEA', label: 'Health and wellbeing', words: ['health', 'wellbeing', 'disab', 'care'] },
-	{ code: 'MEN', label: 'Mental health', words: ['mental', 'loneli', 'isolat'] },
-	{ code: 'FOO', label: 'Food and nutrition', words: ['food', 'meal', 'hunger', 'nutrition'] },
-	{ code: 'HOU', label: 'Housing and homelessness', words: ['housing', 'homeless', 'shelter'] },
-	{ code: 'ART', label: 'Arts and culture', words: ['art', 'music', 'theatre', 'culture'] },
-	{ code: 'SPO', label: 'Sport and recreation', words: ['sport', 'football', 'exercise', 'recreation'] },
-	{ code: 'ADV', label: 'Advice and advocacy', words: ['advice', 'advocacy', 'rights', 'legal'] },
-	{ code: 'ENV', label: 'Environment', words: ['environment', 'green', 'climate', 'garden'] },
-	{ code: 'COM', label: 'Community development', words: ['community', 'neighbour', 'local'] }
-];
+const BOROUGHS = new Map(LONDON_BOROUGHS.map((b) => [b.code, b.name]));
 
-const SERVICE_NAMES = [
-	{ name: 'Homework club', description: 'After-school study support.' },
-	{ name: 'Coffee morning', description: 'Informal drop-in to meet others.' },
-	{ name: 'Advice drop-in', description: 'Help with benefits, housing and debt.' },
-	{ name: 'Walking group', description: 'Gentle group walks, all abilities.' },
-	{ name: 'Food pantry', description: 'Low-cost groceries for members.' },
-	{ name: 'Youth football', description: 'Coached sessions for ages 8 to 16.' },
-	{ name: 'Carers support group', description: 'Peer support for unpaid carers.' },
-	{ name: 'Digital skills session', description: null }
-];
+/** Directories without an open licence. The export never includes them; this is a second guard. */
+const EXCLUDED_DIRECTORIES = /connectedkingston|hounslowconnect/i;
 
-const VENUES = ['Community hall', 'Library meeting room', 'Youth centre', 'Church hall', 'Sports centre'];
-const SLOTS: [string, string][] = [
-	['09:30', '11:30'],
-	['10:00', '12:00'],
-	['13:00', '15:00'],
-	['16:00', '18:00'],
-	['18:30', '20:30']
-];
-const WEEKDAYS: Weekday[] = ['MO', 'TU', 'WE', 'TH', 'FR', 'SA', 'SU'];
-
-const pick = <T>(items: T[], key: string): T => items[Math.floor(seeded(key) * items.length)];
-
-/** London boroughs nearest the charity's location, or a stable pseudo-random order without one. */
-function boroughsByProximity(charity: CharityRef): Borough[] {
-	const { lat, lng } = charity;
-	const k = keyOf(charity);
-	if (lat == null || lng == null) {
-		return [...LONDON_BOROUGHS].sort((a, b) => seeded(k + a.code) - seeded(k + b.code));
-	}
-	const cos = Math.cos((lat * Math.PI) / 180);
-	const d = (b: Borough) => (b.lat - lat) ** 2 + ((b.lng - lng) * cos) ** 2;
-	return [...LONDON_BOROUGHS].sort((a, b) => d(a) - d(b));
+/** Registered charity number from `number`, or from a `GB-CHC-<number>` workspace id. */
+export function charityNumber(charity: Pick<CharityRef, 'id' | 'number'>): string | null {
+	const n = charity.number?.trim();
+	if (n && /^\d+$/.test(n)) return n;
+	const m = /^GB-CHC-(\d+)$/i.exec(charity.id?.trim() ?? '');
+	return m ? m[1] : null;
 }
 
-/** UK-CAT activity tags for a charity. */
-export async function getActivityTags(charity: CharityRef): Promise<Sourced<ActivityTag[]>> {
-	const k = keyOf(charity);
-	const base = { provenance: TAGS_PROVENANCE, illustrative: true };
-	if (seeded(`tags:${k}`) < 0.06) return { ...base, value: null };
-	const purpose = (charity.purpose ?? '').toLowerCase();
-	const picks = TAGS.filter((t) => t.words.some((w) => purpose.includes(w))).slice(0, 4);
-	const want = 2 + Math.floor(seeded(`tags-n:${k}`) * 3);
-	for (let i = 0; picks.length < want && i < 40; i++) {
-		const t = pick(TAGS, `tag:${k}:${i}`);
-		if (!picks.includes(t)) picks.push(t);
-	}
-	return { ...base, value: picks.map(({ code, label }) => ({ code, label })) };
+function borough(code: string | null | undefined): AreaRef | null {
+	if (!code) return null;
+	const name = BOROUGHS.get(code);
+	return name ? { code, name } : null;
 }
 
-/** Areas of operation the charity declares (named boroughs, throughout London, or national). */
-export async function getAreasOfOperation(charity: CharityRef): Promise<Sourced<DeclaredAreas>> {
-	const k = keyOf(charity);
-	const base = { provenance: AREAS_PROVENANCE, illustrative: true };
-	const r = seeded(`areas:${k}`);
-	if (r < 0.05) return { ...base, value: null };
-	if (r < 0.17) return { ...base, value: { throughoutLondon: false, national: true, boroughs: [] } };
-	if (r < 0.35) return { ...base, value: { throughoutLondon: true, national: false, boroughs: [] } };
-	const n = 1 + Math.floor(seeded(`areas-n:${k}`) * 4);
-	const boroughs = boroughsByProximity(charity)
-		.slice(0, n)
-		.map(({ code, name }) => ({ code, name }));
-	return { ...base, value: { throughoutLondon: false, national: false, boroughs } };
+/** Entries whose source_id starts with `prefix`; every entry when none does (never an empty note). */
+export function pickProvenance(all: Provenance[], prefix: string): Provenance[] {
+	const picked = all.filter((p) => p.source_id.startsWith(prefix));
+	return picked.length ? picked : all;
 }
 
-function fakeSchedule(salt: string): ScheduleRule[] | null {
-	if (seeded(`${salt}:none`) < 0.12) return null;
-	const rules: ScheduleRule[] = [];
-	const count = seeded(`${salt}:count`) < 0.75 ? 1 : 2;
-	for (let i = 0; i < count; i++) {
-		const first = pick(WEEKDAYS, `${salt}:day${i}`);
-		const second = pick(WEEKDAYS, `${salt}:day2${i}`);
-		const byday = seeded(`${salt}:two${i}`) < 0.3 && second !== first ? [first, second] : [first];
-		const [opens_at, closes_at] = pick(SLOTS, `${salt}:slot${i}`);
-		const interval = seeded(`${salt}:interval${i}`) < 0.15 ? 2 : 1;
-		rules.push({ byday, opens_at, closes_at, interval });
-	}
-	return rules;
+function loadProfile(charity: CharityRef, fetchFn: Fetch): Promise<CharityProfile | null> {
+	const n = charityNumber(charity);
+	return n ? getCharityProfile(n, fetchFn) : Promise.resolve(null);
 }
 
-function fakeLocation(charity: CharityRef, home: Borough, salt: string): ServiceLocation | null {
-	const r = seeded(`${salt}:loc`);
-	if (r < 0.1) return null;
-	if (r < 0.45) return { kind: 'registered_address', address: null, postcode: charity.postcode ?? null };
-	const [point] = fakePointsNear(home.lat, home.lng, 1, ['venue'], salt, 1.5);
+// ---------------------------------------------------------------- pure mappers
+
+/** UK-CAT tags, or null when the charity is not in the London register export. */
+export function tagsFromProfile(p: CharityProfile | null): ActivityTag[] | null {
+	if (!p) return null;
+	return p.ukcat.map(({ code, tag }) => ({ code, label: tag }));
+}
+
+/**
+ * Declared areas, or null when the charity is not in the export or lists no area of operation at
+ * all. A charity that lists only areas outside London gets an empty, non-national declaration.
+ */
+export function areasFromProfile(p: CharityProfile | null): DeclaredAreas | null {
+	if (!p) return null;
+	if (p.areas.length === 0 && p.throughout_london === null && p.national === null) return null;
+	const named = new Set(p.areas);
 	return {
-		kind: 'service_location',
-		name: pick(VENUES, `${salt}:venue`),
-		address: home.name,
-		postcode: null,
-		lat: point.lat,
-		lng: point.lng
+		throughoutLondon: p.throughout_london === true,
+		national: p.national === true,
+		boroughs: LONDON_BOROUGHS.filter((b) => named.has(b.code)).map(({ code, name }) => ({
+			code,
+			name
+		}))
 	};
 }
 
-/** Services the charity lists (Open Referral UK shape, published by Open Sessions). */
-export async function getServices(charity: CharityRef): Promise<Sourced<Service[]>> {
-	const k = keyOf(charity);
-	const base = { provenance: SERVICES_PROVENANCE, illustrative: true };
-	if (seeded(`services:${k}`) < 0.06) return { ...base, value: null };
-	const count = Math.floor(seeded(`services-n:${k}`) * 4);
-	const home = boroughsByProximity(charity)[0];
-	const services: Service[] = [];
-	const used = new Set<string>();
-	for (let i = 0; services.length < count && i < 20; i++) {
-		const template = pick(SERVICE_NAMES, `svc:${k}:${i}`);
-		if (used.has(template.name)) continue;
-		used.add(template.name);
-		const salt = `svc:${k}:${i}`;
-		services.push({
-			id: `${k}-svc-${i}`,
-			name: template.name,
-			description: template.description,
-			location: fakeLocation(charity, home, salt),
-			schedule: fakeSchedule(salt),
-			source: SERVICES_SOURCE,
-			url: null
+/** Registered address borough, or null when the charity is not in the export. */
+export function registeredFromProfile(p: CharityProfile | null): RegisteredAddress | null {
+	if (!p) return null;
+	return { kind: 'registered_address', borough: borough(p.registered_borough) };
+}
+
+function toService(s: OpenSessionsService): Service {
+	return {
+		id: s.service_id,
+		name: s.name,
+		venue: { kind: 'service_location', borough: borough(s.borough_code), lat: s.lat, lng: s.lng },
+		schedule: s.schedule_summary,
+		source: SERVICES_SOURCE,
+		url: s.url
+	};
+}
+
+const orgKey = (m: Pick<OrganisationMatch, 'organisation_name' | 'organisation_website'>) =>
+	`${normaliseOrganisationName(m.organisation_name)}|${normaliseWebsite(m.organisation_website)}`;
+
+/**
+ * Merge matcher results (one list per query) into one list per organisation, keeping the best
+ * method for each, best matches first. Sessions from excluded directories are dropped.
+ */
+export function mergeMatches(lists: OrganisationMatch[][]): ServiceMatch[] {
+	const best = new Map<string, OrganisationMatch>();
+	for (const list of lists) {
+		for (const m of list) {
+			const key = orgKey(m);
+			const seen = best.get(key);
+			if (!seen || m.confidence > seen.confidence) best.set(key, m);
+		}
+	}
+	const out: ServiceMatch[] = [];
+	for (const m of best.values()) {
+		const services = m.services
+			.filter((s) => !EXCLUDED_DIRECTORIES.test(`${s.service_id} ${s.url ?? ''}`))
+			.map(toService)
+			.sort((a, b) => (a.name ?? '').localeCompare(b.name ?? '') || a.id.localeCompare(b.id));
+		if (!services.length) continue;
+		out.push({
+			organisationName: m.organisation_name,
+			organisationWebsite: m.organisation_website,
+			method: m.method,
+			confidence: m.confidence,
+			inferred: true,
+			services
 		});
 	}
-	return { ...base, value: services };
+	return out.sort(
+		(a, b) =>
+			b.confidence - a.confidence ||
+			(a.organisationName ?? '').localeCompare(b.organisationName ?? '') ||
+			(a.organisationWebsite ?? '').localeCompare(b.organisationWebsite ?? '')
+	);
+}
+
+// ---------------------------------------------------------------- loaders
+
+/** UK-CAT activity tags for a charity. */
+export async function getActivityTags(
+	charity: CharityRef,
+	fetchFn: Fetch = fetch
+): Promise<Sourced<ActivityGroup[]>> {
+	const [p, prov, categories] = await Promise.all([
+		loadProfile(charity, fetchFn),
+		charitiesProvenance(fetchFn),
+		// Names only label a group whose top-level tag is missing; the code is an honest fallback.
+		listUkcatCategories(fetchFn).catch(() => [])
+	]);
+	const tags = tagsFromProfile(p);
+	const names = Object.fromEntries(categories.map((c) => [c.code, c.name]));
+	return {
+		value: tags && groupActivityTags(tags, names),
+		provenance: pickProvenance(prov, SOURCE_PREFIX.tags)
+	};
+}
+
+/** Areas of operation the charity declares (named boroughs, Throughout London, or national). */
+export async function getAreasOfOperation(
+	charity: CharityRef,
+	fetchFn: Fetch = fetch
+): Promise<Sourced<DeclaredAreas>> {
+	const [p, prov] = await Promise.all([
+		loadProfile(charity, fetchFn),
+		charitiesProvenance(fetchFn)
+	]);
+	return { value: areasFromProfile(p), provenance: pickProvenance(prov, SOURCE_PREFIX.areas) };
+}
+
+/** Borough of the charity's registered address (never a service location). */
+export async function getRegisteredAddress(
+	charity: CharityRef,
+	fetchFn: Fetch = fetch
+): Promise<Sourced<RegisteredAddress>> {
+	const [p, prov] = await Promise.all([
+		loadProfile(charity, fetchFn),
+		charitiesProvenance(fetchFn)
+	]);
+	return {
+		value: registeredFromProfile(p),
+		provenance: pickProvenance(prov, SOURCE_PREFIX.registered)
+	};
+}
+
+/**
+ * Open Sessions services run by organisations that look like this charity: matched on the
+ * workspace website when there is one, and on the workspace and register names. Inferred.
+ */
+export async function getServices(
+	charity: ProfileCharity,
+	fetchFn: Fetch = fetch
+): Promise<Sourced<ServiceMatch[]>> {
+	const [p, prov] = await Promise.all([loadProfile(charity, fetchFn), servicesProvenance(fetchFn)]);
+	const website = charity.website?.trim() || null;
+	const names = [charity.name, p?.name].filter((n): n is string => !!n?.trim());
+	const distinct = [...new Map(names.map((n) => [normaliseOrganisationName(n), n])).values()];
+	const queries = distinct.length
+		? distinct.map((name, i) => ({ name, website: i === 0 ? website : null }))
+		: website
+			? [{ website }]
+			: [];
+	const lists = await Promise.all(queries.map((q) => getServicesByOrganisation(q, fetchFn)));
+	return { value: mergeMatches(lists), provenance: [...prov] };
 }
 
 /** Everything the "Where they work" section shows, loaded together. */
-export async function getPlaceProfile(charity: CharityRef): Promise<PlaceProfile> {
-	const [tags, areas, services] = await Promise.all([
-		getActivityTags(charity),
-		getAreasOfOperation(charity),
-		getServices(charity)
+export async function getPlaceProfile(
+	charity: ProfileCharity,
+	fetchFn: Fetch = fetch
+): Promise<PlaceProfile> {
+	const [tags, areas, registered, services] = await Promise.all([
+		getActivityTags(charity, fetchFn),
+		getAreasOfOperation(charity, fetchFn),
+		getRegisteredAddress(charity, fetchFn),
+		getServices(charity, fetchFn)
 	]);
-	return { tags, areas, services };
+	return { tags, areas, registered, services };
 }

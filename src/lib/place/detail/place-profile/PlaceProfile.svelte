@@ -1,24 +1,29 @@
 <script lang="ts">
 	/**
-	 * "Where they work": activity tags, declared areas of operation (with a map layer and a
-	 * table alternative) and listed services for one charity. ILLUSTRATIVE data from data.ts.
+	 * "Where they work": UK-CAT activity tags, declared areas of operation (with a map layer and a
+	 * table alternative), the registered address borough and Open Sessions services matched to the
+	 * charity (inferred). Real data from data.ts.
 	 */
 	import { untrack } from 'svelte';
 	import { place } from '#lib/place/state.svelte.js';
 	import { publishedLayers } from '#lib/place/registry.js';
-	import type { CharityRef } from '#lib/place/types.js';
-	import IllustrativeBadge from '#lib/place/ui/IllustrativeBadge.svelte';
+	import type { CharityRef, Provenance } from '#lib/place/types.js';
 	import ProvenanceNote from '#lib/place/ui/ProvenanceNote.svelte';
 	import { getPlaceProfile } from './data.js';
 	import {
+		BASIS_LABEL,
 		BOROUGH_BOUNDARY_ID,
+		INFERRED_LABEL,
 		NO_DATA,
 		OWNER,
 		REGISTERED_ADDRESS_LABEL,
 		areaRows,
 		buildAreasLayer,
+		confidenceLabel,
 		coverage,
-		summariseSchedule,
+		matchKey,
+		matchMethodLabel,
+		scheduleText,
 		type PlaceProfile
 	} from './profile.js';
 
@@ -26,17 +31,21 @@
 
 	const uid = $props.id();
 	const boundary = publishedLayers.find((e) => e.id === BOROUGH_BOUNDARY_ID);
+	/** Sessions shown per organisation before "Show all". */
+	const SERVICES_SHOWN = 5;
 
 	let profile = $state<PlaceProfile | null>(null);
 	let failed = $state(false);
 	let showOnMap = $state(false);
 	let showTable = $state(false);
+	let expanded = $state<Record<string, boolean>>({});
 
 	$effect(() => {
 		const current = charity;
 		let cancelled = false;
 		profile = null;
 		failed = false;
+		expanded = {};
 		getPlaceProfile(current).then(
 			(p) => {
 				if (!cancelled) profile = p;
@@ -50,20 +59,22 @@
 		};
 	});
 
+	const flat = (p: Provenance | Provenance[]) => (Array.isArray(p) ? p : [p]);
+
 	const areas = $derived(profile?.areas.value ?? null);
+	const registered = $derived(profile?.registered.value ?? null);
 	const rows = $derived(areas ? areaRows(areas) : []);
 	const cover = $derived(areas ? coverage(areas) : null);
+	const areasProvenance = $derived(
+		profile ? [...flat(profile.areas.provenance), ...flat(profile.registered.provenance)] : []
+	);
 	const areasLayer = $derived(
 		profile && areas && boundary
 			? buildAreasLayer(areas, boundary, {
-					provenance: profile.areas.provenance,
-					illustrative: profile.areas.illustrative,
+					provenance: flat(profile.areas.provenance),
 					title: `Declared areas of operation: ${charity.name}`
 				})
 			: null
-	);
-	const illustrative = $derived(
-		!!profile && (profile.tags.illustrative || profile.areas.illustrative || profile.services.illustrative)
 	);
 
 	// Publish the areas layer while the toggle is on. The teardown clears it when the toggle
@@ -77,10 +88,9 @@
 </script>
 
 <div class="place-profile">
-	<div class="pp-lede">
-		<p class="muted">What {charity.name} does, where it says it works and the services it lists.</p>
-		{#if illustrative}<IllustrativeBadge />{/if}
-	</div>
+	<p class="muted">
+		What {charity.name} does, where it says it works and services that may be run by it.
+	</p>
 
 	{#if failed}
 		<p class="error" role="alert">This profile could not be loaded. Try again later.</p>
@@ -92,13 +102,22 @@
 			{#if profile.tags.value === null}
 				<p class="no-data">{NO_DATA}</p>
 			{:else if profile.tags.value.length === 0}
-				<p class="muted">No activity tags recorded.</p>
+				<p class="muted">No UK-CAT activity tags matched this charity.</p>
 			{:else}
-				<ul class="chips" aria-label="Activity tags">
-					{#each profile.tags.value as tag (tag.code)}
-						<li class="tag">{tag.label}</li>
+				<ul class="groups" aria-label="Activity tags (UK-CAT)">
+					{#each profile.tags.value as g (g.code)}
+						<li>
+							<span class="tag accent">{g.label}</span>
+							{#each g.tags as tag (tag.code)}
+								<span class="tag">{tag.label}</span>
+							{/each}
+						</li>
 					{/each}
 				</ul>
+				<p class="muted small">
+					Tags are modelled by UK-CAT from the charity's name and activities, not chosen by the
+					charity.
+				</p>
 			{/if}
 			<ProvenanceNote provenance={profile.tags.provenance} />
 		</section>
@@ -116,14 +135,20 @@
 							<li class="tag">{b.name}</li>
 						{/each}
 					</ul>
+				{:else}
+					<p class="muted">No London borough declared.</p>
 				{/if}
 				{#if cover}
 					<p class="pp-count">
-						Covers <strong>{cover.declared}</strong> of {cover.total} London boroughs
+						Covers <strong>{cover.declared}</strong> of {cover.total} London boroughs{#if cover.named && cover.named < cover.declared}
+							({cover.named} named){/if}
 					</p>
 				{/if}
 				{#if areas.national}
-					<p class="muted small">Declared as national. The map and table show London boroughs only.</p>
+					<p class="muted small">
+						Declared as national (throughout England and Wales). The map and table show London
+						boroughs only.
+					</p>
 				{/if}
 
 				<div class="pp-actions">
@@ -132,18 +157,24 @@
 						class="secondary"
 						aria-pressed={showOnMap}
 						disabled={!areasLayer}
-						onclick={() => (showOnMap = !showOnMap)}>Show areas on map</button
+						onclick={() => (showOnMap = !showOnMap)}
 					>
+						Show areas on map
+					</button>
 					<button
 						type="button"
 						class="secondary"
 						aria-expanded={showTable}
 						aria-controls="{uid}-areas-table"
-						onclick={() => (showTable = !showTable)}>Show areas as a table</button
+						onclick={() => (showTable = !showTable)}
 					>
+						Show areas as a table
+					</button>
 				</div>
 				{#if showOnMap && !place.enabled}
-					<p class="muted small" role="status">The areas appear on the map when Place is turned on.</p>
+					<p class="muted small" role="status">
+						The areas appear on the map when Place is turned on.
+					</p>
 				{/if}
 
 				<div class="pp-table" id="{uid}-areas-table" hidden={!showTable}>
@@ -161,49 +192,91 @@
 								<tr class:declared={row.declared}>
 									<th scope="row">{row.name}</th>
 									<td>{row.code}</td>
-									<td>{row.declared ? 'Yes' : 'No'}</td>
+									<td>{row.basis ? BASIS_LABEL[row.basis] : 'No'}</td>
 								</tr>
 							{/each}
 						</tbody>
 					</table>
 				</div>
 			{/if}
+			<p class="small registered">
+				<span class="tag warn">{REGISTERED_ADDRESS_LABEL}</span>
+				{#if registered?.borough}
+					Registered in {registered.borough.name}
+				{:else}
+					Borough: <span class="no-data">{NO_DATA}</span>
+				{/if}
+			</p>
+			<p class="muted small">
+				Self-declared on the charity register; not checked against activity.
+			</p>
 			<ProvenanceNote
-				provenance={boundary ? [profile.areas.provenance, boundary.provenance] : profile.areas.provenance}
+				provenance={boundary ? [...areasProvenance, boundary.provenance] : areasProvenance}
 			/>
 		</section>
 
 		<section class="pp-block" aria-labelledby="{uid}-services">
 			<h4 id="{uid}-services">Services</h4>
+			<p class="muted small">
+				<span class="tag warn">{INFERRED_LABEL}</span>
+				Open Sessions listings from organisations whose website or name matches this charity. Not confirmed
+				by the charity: worth investigating further. Open Sessions lists physical activity sessions only,
+				so no match does not mean no services.
+			</p>
 			{#if profile.services.value === null}
 				<p class="no-data">{NO_DATA}</p>
 			{:else if profile.services.value.length === 0}
-				<p class="muted">No services listed for this charity.</p>
+				<p class="muted">No matching Open Sessions listings.</p>
 			{:else}
-				<ul class="services">
-					{#each profile.services.value as s (s.id)}
-						{@const schedule = summariseSchedule(s.schedule)}
-						<li class="service">
-							<p class="svc-name">{s.name}</p>
-							{#if s.description}<p class="muted small">{s.description}</p>{/if}
-							<dl>
-								<dt>Where</dt>
-								<dd>
-									{#if !s.location}
-										<span class="no-data">{NO_DATA}</span>
-									{:else if s.location.kind === 'service_location'}
-										<span class="tag accent">Service location</span>
-										{s.location.name}{#if s.location.address}, {s.location.address}{/if}{#if s.location.postcode}, {s.location.postcode}{/if}
-									{:else}
-										<span class="tag warn">{REGISTERED_ADDRESS_LABEL}</span>
-										{#if s.location.address}{s.location.address}{/if}{#if s.location.postcode}{s.location.address ? ', ' : ''}{s.location.postcode}{/if}
-									{/if}
-								</dd>
-								<dt>When</dt>
-								<dd class:no-data={schedule === NO_DATA}>{schedule}</dd>
-								<dt>Source</dt>
-								<dd>{s.source}</dd>
-							</dl>
+				<ul class="matches">
+					{#each profile.services.value as m (matchKey(m))}
+						{@const key = matchKey(m)}
+						{@const shown = expanded[key] ? m.services : m.services.slice(0, SERVICES_SHOWN)}
+						<li class="match">
+							<p class="org">
+								{m.organisationName ?? m.organisationWebsite ?? 'Organisation name not published'}
+							</p>
+							<p class="muted small">
+								Matched by {matchMethodLabel(m.method)} · {confidenceLabel(m.confidence)} confidence ({m.confidence.toFixed(
+									2
+								)}) · {m.services.length}
+								{m.services.length === 1 ? 'session' : 'sessions'}
+							</p>
+							<ul class="services">
+								{#each shown as s (s.id)}
+									{@const schedule = scheduleText(s.schedule)}
+									<li class="service">
+										<p class="svc-name" class:no-data={!s.name}>{s.name ?? NO_DATA}</p>
+										<dl>
+											<dt>Where</dt>
+											<dd>
+												<span class="tag accent">Session venue</span>
+												{#if s.venue.borough}{s.venue.borough.name}{:else}<span class="no-data">
+														{NO_DATA}
+													</span>{/if}
+											</dd>
+											<dt>When</dt>
+											<dd class:no-data={schedule === NO_DATA}>{schedule}</dd>
+											<dt>Source</dt>
+											<dd>
+												{#if s.url}<a href={s.url} rel="noopener noreferrer" target="_blank">
+														{s.source}
+													</a>{:else}{s.source}{/if}
+											</dd>
+										</dl>
+									</li>
+								{/each}
+							</ul>
+							{#if m.services.length > SERVICES_SHOWN}
+								<button
+									type="button"
+									class="secondary more"
+									aria-expanded={!!expanded[key]}
+									onclick={() => (expanded = { ...expanded, [key]: !expanded[key] })}
+								>
+									{expanded[key] ? 'Show fewer' : `Show all ${m.services.length} sessions`}
+								</button>
+							{/if}
 						</li>
 					{/each}
 				</ul>
@@ -217,17 +290,6 @@
 	.place-profile {
 		display: grid;
 		gap: 0.9rem;
-	}
-
-	.pp-lede {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		gap: 0.5rem 0.75rem;
-	}
-
-	.pp-lede p {
-		margin: 0;
 	}
 
 	.pp-block {
@@ -268,8 +330,30 @@
 		list-style: none;
 	}
 
+	.groups {
+		display: grid;
+		gap: 0.35rem;
+		margin: 0;
+		padding: 0;
+		list-style: none;
+	}
+
+	.groups li {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.35rem;
+	}
+
 	.pp-count {
 		font-size: 0.875rem;
+		color: var(--ink-soft);
+	}
+
+	.registered {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0.35rem;
 		color: var(--ink-soft);
 	}
 
@@ -279,9 +363,14 @@
 		gap: 0.5rem;
 	}
 
-	.pp-actions button {
+	.pp-actions button,
+	.more {
 		font-size: 0.8rem;
 		padding: 0.4rem 0.7rem;
+	}
+
+	.more {
+		justify-self: start;
 	}
 
 	.pp-actions button[aria-pressed='true'],
@@ -342,12 +431,23 @@
 		color: var(--accent-ink);
 	}
 
+	.matches,
 	.services {
 		display: grid;
 		gap: 0.6rem;
 		margin: 0;
 		padding: 0;
 		list-style: none;
+	}
+
+	.match {
+		display: grid;
+		gap: 0.4rem;
+	}
+
+	.org {
+		font-weight: 600;
+		color: var(--ink);
 	}
 
 	.service {
