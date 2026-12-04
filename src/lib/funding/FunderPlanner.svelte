@@ -20,6 +20,8 @@
 	import LiveFundingCard from './LiveFundingCard.svelte';
 	import { parseLiveInput, type LiveFundingResponse } from './live.ts';
 	import { combineFundingResults } from './shortlist.ts';
+	import { loadSettings } from '#lib/client/settings.js';
+	import { projectCountry } from './handoff.ts';
 	interface PlannerData {
 		liveSearchAvailable: boolean;
 		context: FundingContext;
@@ -36,8 +38,8 @@
 	let description = $state(initial.context.purpose);
 	let focus = $state<Focus>(initial.context.demo ? 'sport' : 'other');
 	let expense = $state<Expense>('activities');
-	let country = $state<Country>('England');
-	let area = $state(initial.context.demo ? 'London' : '');
+	let country = $state<Country>(initial.context.country ?? 'England');
+	let area = $state(initial.context.area);
 	let liveResult = $state<LiveFundingResponse | null>(null);
 	let liveError = $state('');
 	let formError = $state('');
@@ -50,6 +52,11 @@
 	let limit = $state(5);
 	let nowText = $state(initial.now);
 	onMount(() => {
+		const settings = loadSettings();
+		if (!initial.context.country && !initial.context.demo)
+			country = projectCountry(settings.defaultCountry) ?? 'England';
+		if (!initial.context.area && !initial.context.demo)
+			area = typeof settings.orgPostcode === 'string' ? settings.orgPostcode.slice(0, 120) : '';
 		const update = () => (nowText = new Date().toISOString());
 		update();
 		const timer = setInterval(update, 60_000);
@@ -187,7 +194,7 @@
 				{#if data.context.name}<strong>{data.context.name}</strong> ·
 				{/if}{data.context.peerIds.length} peers carried over from your search.
 			</p>
-			<a href="/peers">Change peers →</a>
+			<a href={data.context.backHref}>Change peers →</a>
 		</div>{/if}
 	<div class="planner-layout">
 		<aside class="project-panel">
@@ -290,7 +297,7 @@
 						<p>You can still compare programme conditions below.</p>
 					{:else}<strong>Add context from your peers</strong>
 						<p>See which funds have supported similar organisations.</p>
-						<a href="/peers">Start in Peer Finder →</a>{/if}
+						<a href={data.context.backHref}>Start in Peer Finder →</a>{/if}
 				</div>
 			</div>
 		</aside>
@@ -445,6 +452,12 @@
 </div>
 
 <style>
+	.eyebrow {
+		margin: 0;
+		text-transform: uppercase;
+		font-weight: 700;
+		color: var(--accent-ink);
+	}
 	.search-summary {
 		padding: 13px 16px;
 		background: #edf3e6;
@@ -486,10 +499,6 @@
 		line-height: 1.6;
 		color: var(--mute);
 		margin: 7px 0 15px;
-	}
-	:global(.shell:has(.funders-page) > main),
-	:global(.shell:has(.funders-page) > .topbar) {
-		animation: none;
 	}
 	form select {
 		min-height: 42px;
@@ -543,7 +552,7 @@
 		color: #718063;
 	}
 	.hero-aside > p {
-		font-family: 'Fraunces', Georgia, serif;
+		font-family: 'Newsreader', Georgia, serif;
 		font-size: 23px;
 		line-height: 1.4;
 		margin: 16px 0 22px;
@@ -568,6 +577,7 @@
 		margin-bottom: 25px;
 	}
 	.funding-tabs a {
+		text-decoration: none;
 		padding: 14px 0;
 		border-radius: 0;
 		font-size: 13px;
@@ -577,8 +587,8 @@
 		box-shadow: none;
 	}
 	.funding-tabs a.current {
-		border-bottom: 2px solid var(--pine);
-		color: var(--pine);
+		border-bottom: 2px solid var(--accent-ink);
+		color: var(--accent-ink);
 	}
 	.funding-tabs a span {
 		font-size: 9px;
@@ -647,7 +657,7 @@
 		border: 1px solid #d8dfc7;
 		border-radius: 50%;
 		color: #768449;
-		font-family: 'Fraunces', Georgia, serif;
+		font-family: 'Newsreader', Georgia, serif;
 		font-size: 15px;
 	}
 	form label {
@@ -690,11 +700,17 @@
 	}
 	.money-input input {
 		font-size: 25px;
-		font-family: 'Fraunces', Georgia, serif;
+		font-family: 'Newsreader', Georgia, serif;
 		padding: 10px 14px 10px 34px;
 		height: 55px;
 	}
 	form textarea {
+		font-family: inherit;
+		width: 100%;
+		color: var(--ink);
+		background: var(--surface-strong);
+		border: 1px solid var(--line-strong);
+		resize: vertical;
 		min-height: 85px;
 	}
 	.extra-details {
@@ -723,7 +739,7 @@
 		padding: 13px 15px;
 		font-size: 12px;
 		border-radius: 9px;
-		background: #244b35;
+		background: var(--accent);
 	}
 	.peer-context {
 		border-top: 1px solid #e2e7d8;
@@ -843,7 +859,7 @@
 		border: 6px solid #f4f7ec;
 		border-radius: 50%;
 		font-size: 25px;
-		font-family: 'Fraunces', Georgia, serif;
+		font-family: 'Newsreader', Georgia, serif;
 		color: #638346;
 	}
 	.visual-label {
@@ -914,7 +930,7 @@
 		font-weight: 500;
 	}
 	.result-filters button.active {
-		background: #294d36;
+		background: var(--accent-ink);
 		color: #fff;
 		border-color: #294d36;
 	}

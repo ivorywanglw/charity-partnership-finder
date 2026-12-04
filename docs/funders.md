@@ -11,20 +11,29 @@ accuracy remain inputs. The grant library at `/grants` is accessible from the sa
 - Funder module: award history, potential funders, evidence, reviewed application programmes and data refreshes.
 - Handoff: registered organisation IDs, not charity-name matching. Duplicate peer IDs count once.
 
-The Peers results page links to `/funders` using `fundingLink(focus, peers)` from
-`src/lib/funding/handoff.ts`. The URL carries the charity ID, display name, optional annual income
-and deduplicated peer IDs, plus the entered purpose (or charity description). The Funders page validates the handoff and loads funding evidence;
-the Peers server action does not depend on the funding database. The project form also works
-without peers or a populated database. The existing peer seeds include demo entries: funder evidence
-only matches supplied IDs and uses the publisher's actual recipient names. Do not present a name/ID
-mismatch in a seed entry as a verified peer relationship. Names and income from the URL are editable
-context, not an authoritative registry lookup.
+The current workspace lives at `/`; `/peers` redirects there. Its **Funders** navigation link uses
+`fundingLink(focus, selectedPeers, purpose, location)` from `src/lib/funding/handoff.ts`. It takes the
+Compare selection, or all returned peers if none are selected. The URL carries the focus charity ID,
+name, optional income, peer IDs, purpose, location and a validated return link to the original search.
+`ew/302947` identifiers from OpenCharities become `GB-CHC-302947` for historical award joins; Scottish
+and Northern Irish register IDs are mapped separately. Deduplication and self-exclusion happen after
+normalization, including for direct `/api/funders` callers.
+
+Funders remains an independent `/funders` page with its own navigation styled for the new workspace.
+`FundingShell.svelte` also wraps the grant library. The workspace's map, Compare, Trustees and Settings
+remain independent of the funding database. The project form works without peers or a populated award
+database; web search still needs the app's D1 binding for its cache. Direct visits use the saved
+organisation postcode and country preference when no explicit context is supplied. The England/Wales
+register does not identify which country the project operates in: the visible country default must be
+confirmed by the user. No account email, phone or contact name is sent in the funding handoff.
+Names and income in URLs are user-supplied context, not an authoritative registry lookup.
 
 ## Programme matching
 
 The form starts with a free-text **Purpose**, then asks for the total grant request, project focus,
 cost category, start date and country. Annual organisation income is optional. Purpose carries over
-from Peers and stays editable. A blank purpose preserves the structured baseline.
+from Peers and stays editable. The combined search requires a purpose; the structured matching function
+still supports an empty description for baseline comparisons.
 `src/lib/funding/matching.ts` produces a pass, mismatch or unknown for each checked condition:
 
 - A confirmed mismatch puts a programme in **Not a fit**, regardless of peer support.
@@ -166,7 +175,7 @@ The request above returns Sport England first, with five supported peers. Open
 `/funders?demo=youth-club` for a prefilled £8,000 sport project. Choose **Find funding**:
 Movement Fund is worth exploring, and web discoveries join the same shortlist.
 Changing the request to £30,000 and searching again moves it to Not a fit with the £15,000 limit explained. The charity
-and grant records are real; the project brief is explicitly illustrative. The `/peers` form's funding
+and grant records are real; the project brief is explicitly illustrative. The workspace's **Funders**
 link carries the team's actual peer results into the planner.
 
 ## Scheduled updates

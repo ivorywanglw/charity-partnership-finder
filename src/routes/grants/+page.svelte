@@ -1,5 +1,6 @@
 <script lang="ts">
 	import FundingOpportunities from '#lib/funding/FundingOpportunities.svelte';
+	import FundingShell from '#lib/funding/FundingShell.svelte';
 	let { data } = $props();
 	const number = (n: number) => n.toLocaleString('en-GB');
 	const amount = (n: number, currency: string) =>
@@ -14,169 +15,175 @@
 </script>
 
 <svelte:head>
-	<title>Grants — Steward Kit</title>
+	<title>Grant history · Charity Peer Finder</title>
 	<meta
 		name="description"
 		content="Browse reviewed funding programmes and search published awards by funder, recipient or project."
 	/>
 </svelte:head>
 
-<div class="grant-library">
-	<header>
-		<a href="/funders">Find programmes for your project ↗</a>
-	</header>
-	<section class="intro">
-		<p class="eyebrow">THE GRANT LIBRARY</p>
-		<h1>More funding to explore.</h1>
-		<p>
-			Find programmes accepting applications, or see which organisations and projects have received
-			funding.
-		</p>
-	</section>
-	<div class="stats">
-		<div><strong>{data.openProgrammes}</strong><span>programmes open at last review</span></div>
-		<div><strong>{data.openFunders}</strong><span>funders with reviewed open programmes</span></div>
-		{#if data.library}
+<FundingShell>
+	<div class="grant-library">
+		<header>
+			<a href="/funders">Find programmes for your project ↗</a>
+		</header>
+		<section class="intro">
+			<p class="eyebrow">THE GRANT LIBRARY</p>
+			<h1>More funding to explore.</h1>
+			<p>
+				Find programmes accepting applications, or see which organisations and projects have
+				received funding.
+			</p>
+		</section>
+		<div class="stats">
+			<div><strong>{data.openProgrammes}</strong><span>programmes open at last review</span></div>
 			<div>
-				<strong>{number(data.library.meta.statistics.awards)}</strong><span>
-					published organisation grants
-				</span>
+				<strong>{data.openFunders}</strong><span>funders with reviewed open programmes</span>
 			</div>
-			<div>
-				<strong>{number(data.library.meta.statistics.funders)}</strong><span>
-					grantmakers in the award history
-				</span>
-			</div>
-		{/if}
-	</div>
-	<nav aria-label="Grant library views">
-		<a class:active={data.tab === 'open'} href="/grants">Funding programmes</a>
-		<a class:active={data.tab === 'awards'} href="/grants?tab=awards">Past awards</a>
-	</nav>
-	<form method="GET" action="/grants">
-		<input type="hidden" name="tab" value={data.tab} />
-		<label class="query">
-			{data.tab === 'open'
-				? 'Search programmes, funders or eligibility'
-				: 'Search projects, funders or recipients'}
-			<input
-				name="q"
-				value={data.q}
-				maxlength="160"
-				placeholder={data.tab === 'open'
-					? 'e.g. children, equipment, heritage'
-					: 'e.g. boxing, food, refugee'}
-			/>
-		</label>
-		{#if data.tab === 'open'}
-			<label>
-				Status<select name="status" value={data.status}>
-					<option value="open">Open at last review</option><option value="all">
-						All reviewed programmes
-					</option><option value="closed">Closed</option><option value="needs-review">
-						Needs a fresh check
-					</option>
-				</select>
-			</label>
-		{:else}
-			<label>
-				Award year<input
-					name="year"
-					type="number"
-					min="1900"
-					max="2099"
-					value={data.library?.query.year ?? ''}
-					placeholder="Any year"
+			{#if data.library}
+				<div>
+					<strong>{number(data.library.meta.statistics.awards)}</strong><span>
+						published organisation grants
+					</span>
+				</div>
+				<div>
+					<strong>{number(data.library.meta.statistics.funders)}</strong><span>
+						grantmakers in the award history
+					</span>
+				</div>
+			{/if}
+		</div>
+		<nav aria-label="Grant library views">
+			<a class:active={data.tab === 'open'} href="/grants">Funding programmes</a>
+			<a class:active={data.tab === 'awards'} href="/grants?tab=awards">Past awards</a>
+		</nav>
+		<form method="GET" action="/grants">
+			<input type="hidden" name="tab" value={data.tab} />
+			<label class="query">
+				{data.tab === 'open'
+					? 'Search programmes, funders or eligibility'
+					: 'Search projects, funders or recipients'}
+				<input
+					name="q"
+					value={data.q}
+					maxlength="160"
+					placeholder={data.tab === 'open'
+						? 'e.g. children, equipment, heritage'
+						: 'e.g. boxing, food, refugee'}
 				/>
 			</label>
-		{/if}
-		<button type="submit">Search</button>
-	</form>
-	{#if data.tab === 'open'}
-		<p class="note">
-			{data.programmes.length} programmes found. Check each programme’s criteria before applying. Reviews
-			expire after 14 days; this catalogue covers selected funders.
-		</p>
-		<div class="programmes">
-			{#each data.programmes as programme (programme.id)}
-				<article>
-					<h2>{programme.funderName ?? programme.funderId}</h2>
-					<FundingOpportunities programmes={[programme]} serverTime={data.now} />
-					<a
-						class="history-link"
-						href={`/grants?${new URLSearchParams({ tab: 'awards', q: programme.funderName ?? programme.funderId })}`}
+			{#if data.tab === 'open'}
+				<label>
+					Status<select name="status" value={data.status}>
+						<option value="open">Open at last review</option><option value="all">
+							All reviewed programmes
+						</option><option value="closed">Closed</option><option value="needs-review">
+							Needs a fresh check
+						</option>
+					</select>
+				</label>
+			{:else}
+				<label>
+					Award year<input
+						name="year"
+						type="number"
+						min="1900"
+						max="2099"
+						value={data.library?.query.year ?? ''}
+						placeholder="Any year"
+					/>
+				</label>
+			{/if}
+			<button type="submit">Search</button>
+		</form>
+		{#if data.tab === 'open'}
+			<p class="note">
+				{data.programmes.length} programmes found. Check each programme’s criteria before applying. Reviews
+				expire after 14 days; this catalogue covers selected funders.
+			</p>
+			<div class="programmes">
+				{#each data.programmes as programme (programme.id)}
+					<article>
+						<h2>{programme.funderName ?? programme.funderId}</h2>
+						<FundingOpportunities programmes={[programme]} serverTime={data.now} />
+						<a
+							class="history-link"
+							href={`/grants?${new URLSearchParams({ tab: 'awards', q: programme.funderName ?? programme.funderId })}`}
+						>
+							Search this funder’s past awards ↗
+						</a>
+					</article>
+				{:else}<div class="empty">
+						No programmes match these filters. Try a broader keyword or view all reviewed
+						programmes.
+					</div>{/each}
+			</div>
+		{:else if data.library}
+			<p class="note">
+				{number(data.library.total)} matching awards · {number(
+					data.library.meta.statistics.recipients
+				)} recipient organisations in the full library · observed {data.library.meta
+					.observedThrough}.
+			</p>
+			<p class="note">
+				London regional export across all sectors. These awards have already been made; they do not
+				mean a programme is accepting applications now.
+			</p>
+			<div class="awards">
+				{#each data.library.awards as award (award.id)}
+					<article class="award">
+						<div class="award-top">
+							<p>{award.funder_name} → {award.recipient_name}</p>
+							<strong>{amount(award.amount, award.currency)}</strong>
+						</div>
+						<h2>{award.title || 'Published grant'}</h2>
+						<p class="date">
+							Awarded {award.award_date}{award.programme ? ` · ${award.programme}` : ''}
+						</p>
+						{#if award.description}<details>
+								<summary>Project description</summary>
+								<p>{award.description}</p>
+							</details>{/if}
+						<div class="award-links">
+							<a href={award.source_url} target="_blank" rel="noreferrer">Grant record ↗</a><span>
+								Publisher: {award.publisher}
+							</span><span>Licence: {award.licence}</span>
+						</div>
+					</article>
+				{:else}<div class="empty">
+						No recorded awards match these filters. This does not mean the organisation has never
+						received a grant.
+					</div>{/each}
+			</div>
+			<div class="pagination">
+				{#if data.library.query.page > 1}<a href={pageLink(data.library.query.page - 1)}>
+						← Previous
+					</a>{/if}
+				<span>
+					Page {data.library.query.page} of {Math.max(
+						1,
+						Math.ceil(data.library.total / data.library.query.limit)
+					)}
+				</span>
+				{#if data.library.query.page * data.library.query.limit < data.library.total}<a
+						href={pageLink(data.library.query.page + 1)}
 					>
-						Search this funder’s past awards ↗
-					</a>
-				</article>
-			{:else}<div class="empty">
-					No programmes match these filters. Try a broader keyword or view all reviewed programmes.
-				</div>{/each}
-		</div>
-	{:else if data.library}
-		<p class="note">
-			{number(data.library.total)} matching awards · {number(
-				data.library.meta.statistics.recipients
-			)} recipient organisations in the full library · observed {data.library.meta.observedThrough}.
-		</p>
-		<p class="note">
-			London regional export across all sectors. These awards have already been made; they do not
-			mean a programme is accepting applications now.
-		</p>
-		<div class="awards">
-			{#each data.library.awards as award (award.id)}
-				<article class="award">
-					<div class="award-top">
-						<p>{award.funder_name} → {award.recipient_name}</p>
-						<strong>{amount(award.amount, award.currency)}</strong>
-					</div>
-					<h2>{award.title || 'Published grant'}</h2>
-					<p class="date">
-						Awarded {award.award_date}{award.programme ? ` · ${award.programme}` : ''}
-					</p>
-					{#if award.description}<details>
-							<summary>Project description</summary>
-							<p>{award.description}</p>
-						</details>{/if}
-					<div class="award-links">
-						<a href={award.source_url} target="_blank" rel="noreferrer">Grant record ↗</a><span>
-							Publisher: {award.publisher}
-						</span><span>Licence: {award.licence}</span>
-					</div>
-				</article>
-			{:else}<div class="empty">
-					No recorded awards match these filters. This does not mean the organisation has never
-					received a grant.
-				</div>{/each}
-		</div>
-		<div class="pagination">
-			{#if data.library.query.page > 1}<a href={pageLink(data.library.query.page - 1)}>
-					← Previous
-				</a>{/if}
-			<span>
-				Page {data.library.query.page} of {Math.max(
-					1,
-					Math.ceil(data.library.total / data.library.query.limit)
-				)}
+						Next →
+					</a>{/if}
+			</div>
+			<p class="note">
+				{data.library.meta.attribution} <a href={data.library.meta.sourceUrl}>Original export ↗</a>
+			</p>
+		{:else}
+			<div class="empty">{data.libraryError}</div>
+		{/if}
+		<footer>
+			<a href="/funders">Back to Funders</a><span>
+				Open programmes and awarded grants are counted separately.
 			</span>
-			{#if data.library.query.page * data.library.query.limit < data.library.total}<a
-					href={pageLink(data.library.query.page + 1)}
-				>
-					Next →
-				</a>{/if}
-		</div>
-		<p class="note">
-			{data.library.meta.attribution} <a href={data.library.meta.sourceUrl}>Original export ↗</a>
-		</p>
-	{:else}
-		<div class="empty">{data.libraryError}</div>
-	{/if}
-	<footer>
-		<a href="/funders">Back to Funders</a><span>
-			Open programmes and awarded grants are counted separately.
-		</span>
-	</footer>
-</div>
+		</footer>
+	</div>
+</FundingShell>
 
 <style>
 	.grant-library {

@@ -237,7 +237,7 @@
 		margin: 22px 0;
 	}
 	.funding-amount strong {
-		font-family: 'Fraunces', Georgia, serif;
+		font-family: 'Newsreader', Georgia, serif;
 		font-size: clamp(1.15rem, 2vw, 1.65rem);
 		line-height: 1.25;
 	}

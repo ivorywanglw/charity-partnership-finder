@@ -1,4 +1,5 @@
 import type { LibraryAward, LibraryMeta } from './grant-library.ts';
+import { grantOrganisationId } from '../funding/identifiers.ts';
 import { opportunityStatus, type Opportunity } from '../funding/opportunities.ts';
 
 export interface FunderRequest { charityId?: string; peerIds: string[] }
@@ -11,9 +12,10 @@ export function parseFunderRequest(value: unknown): FunderRequest {
 	if (charityId !== undefined && !validId(charityId)) throw new Error('Invalid charityId.');
 	if (!Array.isArray(peerIds) || !peerIds.length || peerIds.length > 30 || !peerIds.every(validId))
 		throw new Error('Provide 1–30 organisation identifiers in peerIds.');
-	const unique = [...new Set(peerIds)].filter((id) => id !== charityId);
+	const target = charityId === undefined ? undefined : grantOrganisationId(charityId);
+	const unique = [...new Set(peerIds.map(grantOrganisationId))].filter((id) => id !== target);
 	if (!unique.length) throw new Error('Provide at least one peer other than the target charity.');
-	return { charityId, peerIds: unique };
+	return { charityId: target, peerIds: unique };
 }
 
 export async function recommendFunders(
