@@ -1,3 +1,4 @@
+import { validateConditions, type ProgrammeConditions } from './programme-conditions.ts';
 const isDate = (value: unknown): value is string =>
 	typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) &&
 	Number.isFinite(Date.parse(value)) && new Date(value).toISOString().slice(0, 10) === value;
@@ -17,6 +18,7 @@ export interface Opportunity {
 	deadlineAt: string | null;
 	/** Hash of visible source text (or PDF bytes), captured after review. */
 	sourceSha256: string | null;
+	conditions?: ProgrammeConditions;
 }
 
 export function validateOpportunities(raw: unknown): Opportunity[] {
@@ -48,6 +50,7 @@ export function validateOpportunities(raw: unknown): Opportunity[] {
 			throw new Error('Deadline must be a UTC timestamp or null.');
 		if (p.sourceSha256 !== null && !/^[a-f0-9]{64}$/.test(p.sourceSha256))
 			throw new Error('Invalid source hash.');
+		if (p.conditions !== undefined) validateConditions(p.conditions);
 	}
 	return raw as Opportunity[];
 }

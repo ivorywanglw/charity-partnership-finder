@@ -1,8 +1,9 @@
 # Funder module: integration and maintenance
 
-This module takes the organisations selected by the team's Peer Finder and returns funders with
-recorded support for those organisations. It does not scrape or rank charity profiles, change the
-team's matching algorithm, or train a model. Peer quality and identifier accuracy remain inputs.
+The **Funders** tab at `/funders` compares a project with reviewed funding programme conditions.
+It also uses organisations selected by the team's Peer Finder to show recorded funder support.
+It does not change the team's peer matching algorithm or train a model. Peer quality and identifier
+accuracy remain inputs. The grant library at `/grants` is accessible from the same tab.
 
 ## Integration boundary
 
@@ -10,11 +11,37 @@ team's matching algorithm, or train a model. Peer quality and identifier accurac
 - Funder module: award history, potential funders, evidence, reviewed application programmes and data refreshes.
 - Handoff: registered organisation IDs, not charity-name matching. Duplicate peer IDs count once.
 
-`src/routes/peers/+page.server.ts` passes `result.focus?.id` and `result.peers.map(p => p.id)` to
-`recommendFunders`. The page appends `FunderRecommendations.svelte` below the existing results.
-Failure of funding lookup leaves the peer results usable. The existing peer seeds include demo
-entries: funder evidence only matches supplied IDs and uses the publisher's actual recipient names.
-Do not present a name/ID mismatch in a seed entry as a verified peer relationship.
+The Peers results page links to `/funders` using `fundingLink(focus, peers)` from
+`src/lib/funding/handoff.ts`. The URL carries the charity ID, display name, optional annual income
+and deduplicated peer IDs. The Funders page validates the handoff and loads funding evidence;
+the Peers server action does not depend on the funding database. The project form also works
+without peers or a populated database. The existing peer seeds include demo entries: funder evidence
+only matches supplied IDs and uses the publisher's actual recipient names. Do not present a name/ID
+mismatch in a seed entry as a verified peer relationship. Names and income from the URL are editable
+context, not an authoritative registry lookup.
+
+## Programme matching
+
+The form asks for the total grant request, project focus, cost category, start date and country.
+Annual organisation income is optional. The project note is for reference; matching does not use NLP.
+`src/lib/funding/matching.ts` produces a pass, mismatch or unknown for each checked condition:
+
+- A confirmed mismatch puts a programme in **Not a fit**, regardless of peer support.
+- **Worth exploring** means the basic checked fields match; the full eligibility review is still required.
+- Missing or ambiguous rules produce **To check**, never an assumed pass or rejection.
+
+The catalogue's optional `conditions` object stores source-backed total/annual/typical amount bounds,
+country coverage, allowed/excluded cost categories, focus, income thresholds and lead times. Annual
+or typical grant amounts are not hard limits on the total request. A minimum application lead time
+can rule out a start date; an indicative decision time only prompts a check. Local geography,
+applicant legal form, beneficiary requirements and other unstructured restrictions remain visible
+in `toConfirm`. An out-of-date review disables its old conditions rather than applying stale
+limits. A closed programme is set aside.
+
+Results sort by match category, current open status, checked matches, supported peer count, then
+programme ID. The planner requests up to 300 historical funder candidates before matching programmes;
+the independent API retains its five-funder default. Peer evidence is funder-level and does not prove
+eligibility for a particular programme. No success probability or model performance is claimed.
 
 Other frontends can call the independent endpoint:
 
@@ -62,8 +89,11 @@ For an offline rehearsal, add `--raw /path/to/london.csv --expected-rows VERIFIE
 Output directories cannot be overwritten. The original raw CSV is not part of the archive.
 
 The 4 December 2026 rehearsal has 179,502 awards, 266 funders and 51,702 organisation recipients.
-The request above returns Sport England first, with five supported peers. You can also use the
-existing `/peers` form; it passes the team's actual peer results to this endpoint's shared function.
+The request above returns Sport England first, with five supported peers. Open
+`/funders?demo=youth-club` for a prefilled £8,000 sport project: Movement Fund is worth exploring;
+changing the request to £30,000 moves it to Not a fit with the £15,000 limit explained. The charity
+and grant records are real; the project brief is explicitly illustrative. The `/peers` form's funding
+link carries the team's actual peer results into the planner.
 
 ## Scheduled updates
 
@@ -100,7 +130,9 @@ that are due. Exit codes are 0 (no action), 1 (review needed), 2 (fetch failure)
 uploaded even when the job is red. Normal navigation changes can also trigger review.
 
 Open Actions → **Review funding programmes** → latest run to see the one current queue.
-Review the linked guidance and update the relevant status, amounts, eligibility and deadlines.
+Review the linked guidance and update the relevant status, amounts, eligibility and deadlines,
+including the structured `conditions` used by matching. Keep the displayed facts and matching rules
+consistent; leave a rule unknown when the official guidance does not establish a reliable constraint.
 Update `reviewedAt` and copy the report's matching `sha256` to `sourceSha256` together with the facts.
 Commit the catalogue update through the team's normal workflow; it becomes visible after deploy.
 The checker never silently renews a review date or infers that a page returning HTTP 200 is open.
@@ -133,9 +165,10 @@ pnpm check
 pnpm build
 ```
 
-Tests cover peer ID validation, duplicate-vote prevention, all-history exclusions, missing history,
-programme expiry, literal search, pagination, incomplete exports, conflicting grant IDs, immutable
-archives, checksum failures and the cleanup table allowlist.
+Tests cover peer ID validation and handoff, duplicate-vote prevention, all-history exclusions, missing
+history, programme expiry, amount and income boundaries, annual versus total limits, minimum versus
+indicative lead times, unknown conditions, literal search, pagination, incomplete exports, conflicting
+grant IDs, immutable archives, checksum failures and the cleanup table allowlist.
 
 If refresh fails, inspect the workflow and keep serving the previous active snapshot. For rollback,
 download a trusted snapshot release, verify the archive manifest, and restore its previously active

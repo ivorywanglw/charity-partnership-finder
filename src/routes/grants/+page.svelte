@@ -23,7 +23,7 @@
 
 <div class="grant-library">
 	<header>
-		<a href="/peers">Find peers and their funders ↗</a>
+		<a href="/funders">Find programmes for your project ↗</a>
 	</header>
 	<section class="intro">
 		<p class="eyebrow">THE GRANT LIBRARY</p>
@@ -172,7 +172,7 @@
 		<div class="empty">{data.libraryError}</div>
 	{/if}
 	<footer>
-		<a href="/peers">Back to peer recommendations</a><span>
+		<a href="/funders">Back to Funders</a><span>
 			Open programmes and awarded grants are counted separately.
 		</span>
 	</footer>

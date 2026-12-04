@@ -1,13 +1,13 @@
 <svelte:head>
-	<title>Steward Kit — Peers, Rules, Safety, Stack</title>
+	<title>Steward Kit — Peers, Funders, Rules, Safety, Stack</title>
 </svelte:head>
 
 <section class="hero">
 	<div class="hero-copy">
 		<p class="eyebrow">Steward Kit</p>
-		<h1>Four jobs. One calm place.</h1>
+		<h1>Five jobs. One calm place.</h1>
 		<p>
-			For trustees and managers without a tech team — find peers, separate must-dos from board
+			For trustees and managers without a tech team — find peers and potential funders, separate must-dos from board
 			choices, check cyber risk, and tidy your software stack.
 		</p>
 	</div>
@@ -17,6 +17,11 @@
 			<em>01 Peers</em>
 			<strong>Find similar charities</strong>
 			<span>Nearby organisations for partnership and benchmarking.</span>
+		</a>
+		<a class="module" href="/funders">
+			<em>Funders</em>
+			<strong>Fund your next project</strong>
+			<span>Programmes that fit your plans, with evidence and next steps.</span>
 		</a>
 		<a class="module" href="/guidance">
 			<em>02 Rules</em>
@@ -35,3 +40,7 @@
 		</a>
 	</nav>
 </section>
+
+<style>
+	.modules { grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); }
+</style>

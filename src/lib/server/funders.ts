@@ -20,8 +20,11 @@ export async function recommendFunders(
 	db: D1Database,
 	input: FunderRequest,
 	opportunities: Opportunity[],
-	now = new Date()
+	now = new Date(),
+	candidateLimit = 5
 ) {
+	if (!Number.isInteger(candidateLimit) || candidateLimit < 1 || candidateLimit > 300)
+		throw new Error('Invalid candidate limit.');
 	const { charityId, peerIds } = parseFunderRequest(input);
 	let stored: { value: string } | null;
 	try {
@@ -54,11 +57,11 @@ export async function recommendFunders(
 		ranked AS (
 			SELECT funder_id, COUNT(*) AS peer_count, MAX(award_date) AS latest
 			FROM relationships GROUP BY funder_id
-			ORDER BY peer_count DESC, latest DESC, funder_id LIMIT 5
+			ORDER BY peer_count DESC, latest DESC, funder_id LIMIT ?
 		)
 		SELECT r.*, ranked.peer_count FROM relationships r JOIN ranked USING(funder_id)
 		ORDER BY ranked.peer_count DESC, ranked.latest DESC, r.funder_id, r.award_date DESC, r.id`)
-			.bind(...bindings, ...(charityId ? [charityId] : []))
+			.bind(...bindings, ...(charityId ? [charityId] : []), candidateLimit)
 			.all<LibraryAward & { peer_count: number }>()
 	]);
 	type Recommendation = {

@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
-	import FunderRecommendations from '#lib/funding/FunderRecommendations.svelte';
+	import { fundingLink } from '#lib/funding/handoff.ts';
 
 	let { form } = $props();
 	let busy = $state(false);
@@ -162,5 +162,10 @@
 {/if}
 
 {#if form?.peers?.length}
-	<FunderRecommendations result={form.funding} unavailable={form.fundingUnavailable} />
+	<section class="section workspace">
+		<p class="eyebrow">YOUR NEXT STEP</p>
+		<h2>Find funding for your next project</h2>
+		<p class="lede">Take these peers to Funders. Add your budget and project plans to compare programmes and see who has supported similar organisations.</p>
+		<a class="button" href={fundingLink(form.focus, form.peers)}>Explore funders for these peers →</a>
+	</section>
 {/if}

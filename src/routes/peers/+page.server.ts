@@ -1,11 +1,5 @@
 import { fail } from '@sveltejs/kit';
 import { findPeers } from '#lib/server/charity.js';
-import { env } from 'cloudflare:workers';
-import { recommendFunders } from '#lib/server/funders.ts';
-import { validateOpportunities } from '#lib/funding/opportunities.ts';
-import catalogue from '#lib/data/opportunities.json';
-
-const opportunities = validateOpportunities(catalogue);
 
 export const actions = {
 	default: async ({ request }) => {
@@ -27,21 +21,7 @@ export const actions = {
 
 		try {
 			const result = await findPeers({ name, number, postcode, purpose });
-			let funding = null;
-			let fundingUnavailable = false;
-			if (result.peers.length) {
-				try {
-					funding = await recommendFunders(env.DB, {
-						charityId: result.focus?.id,
-						peerIds: result.peers.map((peer) => peer.id)
-					}, opportunities);
-					fundingUnavailable = funding === null;
-				} catch (error) {
-					console.error('Funder lookup failed', error);
-					fundingUnavailable = true;
-				}
-			}
-			return { name, number, postcode, purpose, ...result, funding, fundingUnavailable };
+			return { name, number, postcode, purpose, ...result };
 		} catch (e) {
 			console.error(e);
 			return fail(502, {

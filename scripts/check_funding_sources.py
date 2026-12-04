@@ -95,7 +95,7 @@ def review_summary(report):
     pending = [row for row in report['programmes'] if row['reasons']]
     lines = ['# Funding programme review queue', '',
              f"Checked {report['checkedAt']}. {len(pending)} of {len(report['programmes'])} programmes need review.", '',
-             'Review the official guidance, then update the programme facts, reviewedAt and sourceSha256 together. '
+             'Review the official guidance, then update the programme facts (including structured conditions), reviewedAt and sourceSha256 together. '
              'A changed page can be navigation noise; a successful fetch does not confirm applications are open.', '']
     for row in pending:
         lines += [f"## {row['id']}", '', f"Source: <{row['sourceUrl']}>", '',

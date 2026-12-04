@@ -7,7 +7,7 @@
 	const links = [
 		{ href: '/', label: 'Home' },
 		{ href: '/peers', label: 'Peers' },
-		{ href: '/grants', label: 'Grants' },
+		{ href: '/funders', label: 'Funders' },
 		{ href: '/guidance', label: 'Rules' },
 		{ href: '/safety', label: 'Safety' },
 		{ href: '/stack', label: 'Stack' }
@@ -18,13 +18,13 @@
 	<header class="topbar">
 		<a class="brand" href="/">
 			<span class="brand-name">Steward Kit</span>
-			<span class="brand-tag">Peers · Rules · Safety · Stack</span>
+			<span class="brand-tag">Peers · Funders · Rules · Safety · Stack</span>
 		</a>
 		<nav aria-label="Modules">
 			{#each links as link}
 				<a
 					href={link.href}
-					aria-current={page.url.pathname === link.href ? 'page' : undefined}
+					aria-current={page.url.pathname === link.href || (link.href === '/funders' && page.url.pathname === '/grants') ? 'page' : undefined}
 				>
 					{link.label}
 				</a>

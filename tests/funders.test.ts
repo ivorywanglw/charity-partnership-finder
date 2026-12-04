@@ -41,6 +41,14 @@ test('funders count unique external peers, exclude all-time existing relationshi
 		const unknown = await recommendFunders(adapter, { peerIds: ['peer1'] }, []);
 		assert.equal(unknown?.existingFundersExcluded, false);
 		assert.ok(unknown?.funders.some((f) => f.funderId === 'existing'));
+		// A programme can belong to a funder outside the five most popular historical leads.
+		for (let i = 0; i < 6; i++) add(`extra-${i}`, 'peer1', `extra-${i}`);
+		const five = await recommendFunders(adapter, { peerIds: ['peer1'] }, []);
+		const candidates = await recommendFunders(adapter, { peerIds: ['peer1'] }, [], new Date('2026-12-04'), 300);
+		assert.equal(five?.funders.length, 5);
+		assert.equal(candidates?.funders.length, 9);
+		assert.ok(candidates?.funders.some((f) => !five?.funders.some((top) => top.funderId === f.funderId)));
+		await assert.rejects(() => recommendFunders(adapter, { peerIds: ['peer1'] }, [], new Date(), 301));
 		db.exec('DROP TABLE grant_library_meta');
 		assert.equal(await recommendFunders(adapter, { peerIds: ['peer1'] }, []), null);
 	} finally { db.close(); }
