@@ -2246,7 +2246,7 @@
 
 	.dock-card.inspect-dock {
 		background: var(--surface);
-		border-color: #a5f3fc;
+		border-color: var(--line);
 	}
 
 	.dock-title {
@@ -2344,15 +2344,14 @@
 	}
 
 	.peer.picked {
-		border-color: #f59e0b;
-		background: var(--highlight-soft);
+		box-shadow: inset 3px 0 0 var(--accent);
 	}
 
 	.peer.active.picked {
-		border-color: var(--accent);
+		border-color: var(--accent-line);
 		box-shadow:
-			inset 3px 0 0 var(--focus),
-			0 0 0 1px rgba(22, 101, 52, 0.18);
+			inset 3px 0 0 var(--accent),
+			0 0 0 1px var(--accent-line);
 	}
 
 	.peer-rank {
@@ -2407,8 +2406,8 @@
 	.fit-item {
 		padding: 0.45rem 0.5rem 0.5rem;
 		border-radius: 0.55rem;
-		background: #f8fafc;
-		border: 1px solid var(--line);
+		background: var(--surface-2);
+		border: 1px solid transparent;
 		min-width: 0;
 	}
 
@@ -2472,17 +2471,17 @@
 
 	.purpose-fit {
 		background: var(--surface-2);
-		border-color: var(--accent-soft);
+		border-color: transparent;
 	}
 
 	.size-fit {
-		background: #f0f9ff;
-		border-color: #e0f2fe;
+		background: var(--surface-2);
+		border-color: transparent;
 	}
 
 	.location-fit {
-		background: var(--highlight-soft);
-		border-color: var(--highlight-soft);
+		background: var(--surface-2);
+		border-color: transparent;
 	}
 
 	.bench {
@@ -2559,28 +2558,27 @@
 	}
 
 	.act-compare {
-		background: var(--highlight-soft);
-		color: var(--highlight);
-		border-color: var(--highlight-line);
+		background: var(--surface);
+		color: var(--ink-soft);
+		border-color: var(--line-strong);
 	}
 
 	.act-compare:hover:not(:disabled) {
-		background: var(--highlight-soft);
-		border-color: var(--highlight-line);
-		color: #7c2d12;
+		background: var(--surface-2);
+		border-color: var(--line-strong);
+		color: var(--ink);
 	}
 
 	.act-compare.on {
-		background: var(--focus);
-		border-color: var(--focus);
-		color: #fff;
-		box-shadow: 0 4px 12px rgba(24, 24, 27, 0.16);
+		background: var(--accent-soft);
+		border-color: var(--accent-line);
+		color: var(--accent-ink);
 	}
 
 	.act-compare.on:hover:not(:disabled) {
-		background: var(--highlight);
-		border-color: var(--highlight);
-		color: #fff;
+		background: var(--accent-soft);
+		border-color: var(--accent);
+		color: var(--accent-ink);
 	}
 
 	.act-link {
@@ -2679,7 +2677,7 @@
 	.compare {
 		padding: 1.25rem 1.2rem;
 		background: var(--highlight-soft);
-		border: 1px solid #e7d5b8;
+		border: 1px solid var(--highlight-line);
 		border-radius: var(--radius-lg);
 		box-shadow: var(--shadow);
 	}
@@ -2730,7 +2728,7 @@
 
 	.compare-card {
 		padding: 0.95rem;
-		border: 1px solid #e8dcc8;
+		border: 1px solid var(--line);
 		border-radius: var(--radius);
 		background: var(--highlight-soft);
 	}
@@ -3026,7 +3024,7 @@
 		margin: 0;
 		padding: 0 0 0.3rem 1.15rem;
 		border-top: 1px dashed var(--line);
-		background: #f4fbf8;
+		background: var(--accent-soft);
 	}
 
 	.tree-child {
@@ -3235,6 +3233,10 @@
 			width: 100%;
 		}
 
+		.app .top,
+		.app .search-panel {
+			position: static;
+		}
 		.top-nav {
 			order: 3;
 			width: 100%;
