@@ -11,3 +11,9 @@ node_modules
 .dev.vars
 .dev.vars.*
 vite.config.ts.timestamp-*
+
+# Generated funding snapshots and reports
+/data/
+/reports/
+__pycache__/
+*.pyc

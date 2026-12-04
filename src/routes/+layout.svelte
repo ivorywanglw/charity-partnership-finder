@@ -7,6 +7,7 @@
 	const links = [
 		{ href: '/', label: 'Home' },
 		{ href: '/peers', label: 'Peers' },
+		{ href: '/grants', label: 'Grants' },
 		{ href: '/guidance', label: 'Rules' },
 		{ href: '/safety', label: 'Safety' },
 		{ href: '/stack', label: 'Stack' }

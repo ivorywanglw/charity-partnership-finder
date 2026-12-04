@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
+	import FunderRecommendations from '#lib/funding/FunderRecommendations.svelte';
 
 	let { form } = $props();
 	let busy = $state(false);
@@ -158,4 +159,8 @@
 			data here.
 		</p>
 	</section>
+{/if}
+
+{#if form?.peers?.length}
+	<FunderRecommendations result={form.funding} unavailable={form.fundingUnavailable} />
 {/if}

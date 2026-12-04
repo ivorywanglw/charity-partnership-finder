@@ -224,3 +224,7 @@ High-value next steps if you continue after the hack day:
 ## Licence
 
 GNU Affero General Public License v3.0 or later — see `LICENSE`. Charities (and anyone else) may use and build on this; if you run a modified version as a network service, you must share your changes under AGPL.
+
+## Funder module
+
+The funding module consumes the peer IDs returned by the existing Peer Finder. It does not own charity lookup or peer ranking. See [the funder integration and maintenance guide](docs/funders.md) for the API contract, local demo, scheduled refreshes and activation steps.
