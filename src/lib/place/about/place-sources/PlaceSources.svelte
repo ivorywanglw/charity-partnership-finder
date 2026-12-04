@@ -1,6 +1,5 @@
 <script lang="ts">
 	/** About section: every source behind Place, its licence and status, and how to read Place. */
-	import IllustrativeBadge from '#lib/place/ui/IllustrativeBadge.svelte';
 	import SourcesTable from './SourcesTable.svelte';
 	import {
 		STATUS_LABELS,
@@ -36,15 +35,17 @@
 		<h2 id="place-sources-title">Place data sources and licences</h2>
 		<p class="lede">
 			Every source the Place map and panels draw on, who publishes it, what Place uses it for, the
-			geography it comes at and the licence and attribution it carries.
+			geography it comes at and the licence and attribution it carries. Details for live sources come
+			from the provenance shipped with each data export.
 		</p>
-		<p class="illustrative-note">
-			<IllustrativeBadge />
-			<span>
-				Sources marked <strong>Illustrative for now</strong> feed layers that show made-up values while
-				the real data is prepared. Those layers carry the same badge wherever they appear.
-			</span>
-		</p>
+		<ul class="status-key" aria-label="What each status means">
+			<li><strong>Live</strong>: real data is exported for Place and shown today.</li>
+			<li>
+				<strong>Internal only</strong>: the licence does not allow republishing, so the data is used for
+				internal analysis and never shown as a layer.
+			</li>
+			<li><strong>Planned</strong>: in the Place plan, with no data exported yet.</li>
+		</ul>
 	</header>
 
 	<aside class="how-to-read" aria-labelledby="place-how-to-read">
@@ -70,8 +71,8 @@
 				<dt>Native resolution</dt>
 				<dd>
 					Each indicator is shown only at the geography it is published for (LSOA, ward, MSOA or
-					borough). Borough figures are recomputed from numerators and denominators, never averaged from
-					rates, and every rate shows both.
+					borough). Borough figures are either the publisher's own or recomputed from numerators and
+					denominators, never averaged from rates, and every rate shows both.
 				</dd>
 			</div>
 			<div>
@@ -109,8 +110,9 @@
 		<SourcesTable sources={shown} {caption} />
 
 		<p class="foot">
-			Licences for sources not yet published are as recorded in the Place plan and on each publisher's
-			page, checked on 4 December 2026, and are checked again before a layer goes live. Data whose
+			Licences for live sources are as recorded in each export's provenance; open a source's details to
+			see every record behind it. Licences for planned sources are as recorded in the Place plan,
+			checked on 4 December 2026, and are checked again before any data is published. Data whose
 			licence does not allow republishing is used for internal analysis only and is not shown as a
 			layer.
 		</p>
@@ -153,12 +155,11 @@
 		font-size: 0.95rem;
 	}
 
-	.illustrative-note {
+	.status-key {
 		margin: 0.25rem 0 0;
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		gap: 0.4rem 0.6rem;
+		padding-left: 1.1rem;
+		display: grid;
+		gap: 0.15rem;
 		font-size: 0.84rem;
 		color: var(--ink-soft, #2f4f4a);
 		max-width: 52rem;
