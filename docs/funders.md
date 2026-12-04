@@ -1,6 +1,6 @@
 # Funder module: integration and maintenance
 
-The **Funders** tab at `/funders` compares a project with reviewed funding programme conditions.
+The **Funders** tab inside the main workspace compares a project with reviewed funding programme conditions.
 It also uses organisations selected by the team's Peer Finder to show recorded funder support.
 It does not change the team's peer matching algorithm or train a model. Peer quality and identifier
 accuracy remain inputs. The grant library at `/grants` is accessible from the same tab.
@@ -11,7 +11,7 @@ accuracy remain inputs. The grant library at `/grants` is accessible from the sa
 - Funder module: award history, potential funders, evidence, reviewed application programmes and data refreshes.
 - Handoff: registered organisation IDs, not charity-name matching. Duplicate peer IDs count once.
 
-The current workspace lives at `/`; `/peers` redirects there. Its **Funders** navigation link uses
+The current workspace lives at `/`; `/peers` redirects there. Its **Funders** tab uses
 `fundingLink(focus, selectedPeers, purpose, location)` from `src/lib/funding/handoff.ts`. It takes the
 Compare selection, or all returned peers if none are selected. The URL carries the focus charity ID,
 name, optional income, peer IDs, purpose, location and a validated return link to the original search.
@@ -19,8 +19,15 @@ name, optional income, peer IDs, purpose, location and a validated return link t
 and Northern Irish register IDs are mapped separately. Deduplication and self-exclusion happen after
 normalization, including for direct `/api/funders` callers.
 
-Funders remains an independent `/funders` page with its own navigation styled for the new workspace.
-`FundingShell.svelte` also wraps the grant library. The workspace's map, Compare, Trustees and Settings
+After a successful search, a **See who could support your work** card shows the peer selection and
+opens Funders inside the same workspace. Compare has the same shortcut. `WorkspaceFunders.svelte`
+loads the planner on first use through `GET /api/funders/planner`, using the same server helper as
+the standalone `/funders` page. Switching tabs keeps the form and results mounted. Changing peers
+refreshes award evidence without discarding the project or repeating a paid web search; changing the
+charity, purpose or location starts a new project. Stale context stays hidden while the new evidence loads.
+
+The direct `/funders` URL and demo still work. `FundingShell.svelte` wraps those direct visits and
+the grant library. The workspace's map, Compare, Trustees and Settings
 remain independent of the funding database. The project form works without peers or a populated award
 database; web search still needs the app's D1 binding for its cache. Direct visits use the saved
 organisation postcode and country preference when no explicit context is supplied. The England/Wales

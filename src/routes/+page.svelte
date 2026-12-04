@@ -3,6 +3,7 @@
 	import { page } from '$app/state';
 	import { onMount } from 'svelte';
 	import { fundingLink } from '#lib/funding/handoff.ts';
+	import WorkspaceFunders from '#lib/funding/WorkspaceFunders.svelte';
 	import PeerMap from '#lib/components/PeerMap.svelte';
 	import TrusteeChart from '#lib/components/TrusteeChart.svelte';
 	import {
@@ -23,7 +24,12 @@
 
 	let { data } = $props();
 
-	let view = $state<'workspace' | 'compare' | 'trustees' | 'about'>('workspace');
+	let view = $state<'workspace' | 'compare' | 'trustees' | 'about' | 'funders'>('workspace');
+	let fundersOpened = $state(false);
+	function openFunders() {
+		fundersOpened = true;
+		view = 'funders';
+	}
 	let selected = $state<string[]>([]);
 	let activeId = $state<string | null>(null);
 	let busy = $state(false);
@@ -80,9 +86,10 @@
 	const filters = $derived(data.filters);
 	const peers = $derived(data.peers ?? []);
 	const comparePeers = $derived(peers.filter((p) => selected.includes(p.id)));
+	const fundingPeers = $derived(comparePeers.length ? comparePeers : peers);
 	const fundersHref = $derived(fundingLink(
 		data.focus,
-		comparePeers.length ? comparePeers : peers,
+		fundingPeers,
 		filters.q || data.focus?.description || '',
 		{
 			area: [data.origin?.adminDistrict, filters.postcode].filter(Boolean).join(', '),
@@ -550,7 +557,13 @@
 				class:on={view === 'workspace'}
 				onclick={() => (view = 'workspace')}>Workspace</button
 			>
-			<a class="funder-link" href={fundersHref}>Funders</a>
+			<button
+				type="button"
+				class="ghost"
+				class:on={view === 'funders'}
+				aria-current={view === 'funders' ? 'page' : undefined}
+				onclick={openFunders}>Funders</button
+			>
 			<button
 				type="button"
 				class="ghost"
@@ -628,7 +641,7 @@
 		</div>
 	</header>
 
-	<section class="search-panel" class:expanded={filtersOpen}>
+	<section class="search-panel" class:expanded={filtersOpen} hidden={view === 'funders'}>
 		<form
 			class="filter-form compact"
 			method="GET"
@@ -874,9 +887,36 @@
 		</form>
 	</section>
 
-	{#if data.searchError}
+	{#if data.searchError && view !== 'funders'}
 		<p class="error banner" role="alert">{data.searchError}</p>
 	{/if}
+
+	{#if fundersOpened}
+		<section class="workspace-funders" hidden={view !== 'funders'} aria-label="Funders">
+			<WorkspaceFunders href={fundersHref} active={view === 'funders'} onChangePeers={() => (view = 'workspace')} />
+		</section>
+	{/if}
+
+	{#snippet fundingNextStep()}
+		<aside class="funding-next" aria-label="Find funding for your work">
+			<div>
+				<p class="kicker">YOUR NEXT STEP · FUNDERS</p>
+				<h2>See who could support your work</h2>
+				<p class="muted">
+					Explore funding programmes for {data.focus ? data.focus.name : 'your purpose'}
+					{#if fundingPeers.length} and see who has supported similar charities.{:else}.{/if}
+				</p>
+				{#if fundingPeers.length}
+					<p class="funding-selection">
+						Using {fundingPeers.length} {comparePeers.length ? 'selected' : 'matching'}
+						peer{fundingPeers.length === 1 ? '' : 's'} · {fundingPeers.slice(0, 3).map((p) => p.name).join(' · ')}
+						{#if fundingPeers.length > 3} + {fundingPeers.length - 3} more{/if}
+					</p>
+				{/if}
+			</div>
+			<button type="button" class="accent" onclick={openFunders}>Explore funders →</button>
+		</aside>
+	{/snippet}
 
 	{#if view === 'about'}
 		<section class="panel about">
@@ -1281,6 +1321,7 @@
 		</section>
 	{:else if view === 'compare'}
 		<section class="panel compare">
+			{@render fundingNextStep()}
 			<div class="panel-head">
 				<div>
 					<p class="kicker">Compare</p>
@@ -1417,7 +1458,7 @@
 				</div>
 			{/if}
 		</section>
-	{:else if !data.idle}
+	{:else if view === 'workspace' && !data.idle}
 		<section class="workspace">
 			{#if data.focus}
 				<article class="focus">
@@ -1453,6 +1494,8 @@
 					</div>
 				</article>
 			{/if}
+
+			{#if !data.searchError && (data.focus || peers.length)}{@render fundingNextStep()}{/if}
 
 			<div class="split">
 				<div class="map-col">
@@ -1741,16 +1784,24 @@
 		border-radius: var(--radius);
 		border: 1px solid var(--line);
 	}
-	.funder-link {
-		padding: 0.5rem 0.85rem;
-		border: 1px solid transparent;
-		border-radius: var(--radius);
-		font-size: 0.875rem;
-		font-weight: 500;
-		color: var(--ink-soft);
-		text-decoration: none;
+	[hidden] { display: none !important; }
+	.workspace-funders { padding: 0 0.5rem; }
+	.funding-next {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		flex-wrap: wrap;
+		gap: 1rem;
+		padding: 1.2rem 1.4rem;
+		border: 1px solid #99d8cc;
+		border-radius: var(--radius-lg);
+		background: linear-gradient(110deg, #e8f6ef, #f5faf5);
 	}
-	.funder-link:hover { background: rgba(15, 118, 110, 0.08); color: var(--ink); }
+	.funding-next > div { flex: 1 1 320px; }
+	.funding-next h2 { margin: 0.25rem 0 0.4rem; font-size: 1.5rem; }
+	.funding-next p { margin: 0; }
+	.funding-next .funding-selection { margin-top: 0.6rem; font-size: 0.75rem; color: var(--accent-ink); }
+	.compare > .funding-next { margin-bottom: 1rem; }
 
 	.top-nav .ghost.on {
 		background: var(--surface-strong);

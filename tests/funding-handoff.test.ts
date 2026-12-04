@@ -3,6 +3,18 @@ import test from 'node:test';
 import { DatabaseSync } from 'node:sqlite';
 import { fundingContext, fundingLink } from '../src/lib/funding/handoff.ts';
 import { parseFunderRequest, recommendFunders } from '../src/lib/server/funders.ts';
+import { plannerProjectKey } from '../src/lib/funding/planner.ts';
+
+test('changing selected peers preserves the funding project; a new search resets it', () => {
+	const context = fundingContext(
+		new URLSearchParams('charityId=ew/302947&purpose=football&peer=ew/303145')
+	);
+	const original = plannerProjectKey(context);
+	assert.equal(plannerProjectKey({ ...context, peerIds: ['GB-CHC-1202180'] }), original);
+	assert.notEqual(plannerProjectKey({ ...context, charityId: 'GB-CHC-303145' }), original);
+	assert.notEqual(plannerProjectKey({ ...context, purpose: 'food bank' }), original);
+	assert.notEqual(plannerProjectKey({ ...context, area: 'Manchester' }), original);
+});
 
 test('new workspace passes canonical peer IDs, project context and the original search', () => {
 	const back = '/?q=football&postcode=BR1+5SG&country=ew';
@@ -62,16 +74,14 @@ test('OpenCharities peers join historical awards and preserve existing-funder ex
 		('1','GB-CHC-302947','Target','old','Old funder','2020-01-01','GBP',100),
 		('2','GB-CHC-303145','Peer','old','Old funder','2026-01-01','GBP',100),
 		('3','GB-CHC-303145','Peer','new','New funder','2026-01-01','GBP',200);`);
-	sql
-		.prepare('INSERT INTO grant_library_meta VALUES (?,?)')
-		.run(
-			'active',
-			JSON.stringify({
-				table: 'grant_library_0123456789abcdef',
-				observedThrough: '2026-12-04',
-				attribution: 'Test'
-			})
-		);
+	sql.prepare('INSERT INTO grant_library_meta VALUES (?,?)').run(
+		'active',
+		JSON.stringify({
+			table: 'grant_library_0123456789abcdef',
+			observedThrough: '2026-12-04',
+			attribution: 'Test'
+		})
+	);
 	const db = {
 		prepare(query: string) {
 			let values: (string | number)[] = [];

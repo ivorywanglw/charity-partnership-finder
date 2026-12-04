@@ -21,7 +21,7 @@ Built for **Charity Tools Hack Day #1** (4 December 2026). Live at [hd1-charity-
 | **Workspace** | Purpose / charity number / postcode search with radius, income, register, age and school-noise filters. Purpose autocomplete. Optional “Near me” geolocation for a UK postcode. |
 | **Map** | Leaflet map of origin, focus charity and peers (Esri streets or OSM). Region shortcuts and fly-to on selection. |
 | **Compare** | Shortlist of **three** peers by default (top matches auto-selected after each search). Side-by-side facts and optional AI partnership brief. |
-| **Funders** | Separate `/funders` page carries over selected peers, purpose and location. One **Find funding** search combines reviewed programmes and current web discoveries, with conditions and evidence from awards to peers. |
+| **Funders** | Workspace tab carries over selected peers, purpose and location. A shortcut after search invites users to explore funders. One **Find funding** search combines reviewed programmes and current web discoveries; the form and results persist between tabs. Direct `/funders` links still work. |
 | **Grant history** | `/grants` browses public grant awards and programme sources. Import and refresh instructions are in [the funding guide](docs/funders.md). |
 | **Trustees** | Many-to-many graph of people ↔ boards from enriched search results, plus charity-number lookup. |
 | **Settings** | Workspace defaults, organisation profile, AI/map preferences, privacy notes. Stored in the browser (`localStorage`). |
@@ -62,7 +62,7 @@ SvelteKit (Cloudflare Workers)
 3. Filter school / PTA noise when enabled; enrich top hits (activities, website, classifications, trustees).
 4. Geocode postcodes; score purpose / size / location; return peers, map points and a trustee graph.
 5. Client applies workspace defaults (compare shortlist of 3, basemap, auto-open top match, etc.).
-6. **Funders** passes selected peers and public project context to `/funders`; register IDs are translated to the identifiers used by grant records. The original workspace search is preserved in the return link.
+6. **Explore funders** opens the Funders tab with selected peers and public project context; register IDs are translated to the identifiers used by grant records. Returning to Workspace or Compare preserves the search and peer selection.
 
 ### Scoring (summary)
 
@@ -189,7 +189,7 @@ School / PTA / preschool-style names are filtered by default because they domina
 4. Open **Compare** — three top peers are selected by default; generate a brief if OpenRouter is configured.
 5. Open **Trustees** for shared-board structure in the current result set.
 6. Use **Settings** for defaults (radius, register, income, map, organisation profile, export / brief options).
-7. Open **Funders**, describe the project, enter the amount and confirm the location, then press **Find funding**. For a prefilled example, open `/funders?demo=youth-club`; the charity and awards are real and the project brief is illustrative.
+7. Choose **Explore funders** below your search results (or the **Funders** tab), describe the project, enter the amount and confirm the location, then press **Find funding**. Switch back to Workspace or Compare without losing the form or results. For a standalone prefilled example, open `/funders?demo=youth-club`; the charity and awards are real and the project brief is illustrative.
 
 ---
 

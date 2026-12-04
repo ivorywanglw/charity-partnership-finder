@@ -11,27 +11,17 @@
 	import {
 		matchProgrammes,
 		validateProject,
-		type FundingProject,
-		type PeerEvidence
+		type FundingProject
 	} from './matching.ts';
-	import { opportunityStatus, type Opportunity } from './opportunities.ts';
-	import type { FundingContext } from './handoff.ts';
+	import { opportunityStatus } from './opportunities.ts';
+	import type { PlannerData } from './planner.ts';
 	import ProgrammeCard from './ProgrammeCard.svelte';
 	import LiveFundingCard from './LiveFundingCard.svelte';
 	import { parseLiveInput, type LiveFundingResponse } from './live.ts';
 	import { combineFundingResults } from './shortlist.ts';
 	import { loadSettings } from '#lib/client/settings.js';
 	import { projectCountry } from './handoff.ts';
-	interface PlannerData {
-		liveSearchAvailable: boolean;
-		context: FundingContext;
-		programmes: Opportunity[];
-		now: string;
-		suggestedStart: string;
-		historyUnavailable: boolean;
-		history: { observedThrough: string; matchedPeerIds: string[]; funders: PeerEvidence[] } | null;
-	}
-	let { data }: { data: PlannerData } = $props();
+	let { data, onChangePeers }: { data: PlannerData; onChangePeers?: () => void } = $props();
 	const initial = untrack(() => data);
 	let amount = $state<number | undefined>(initial.context.demo ? 8000 : undefined);
 	let startDate = $state(initial.suggestedStart);
@@ -174,7 +164,7 @@
 		</div>
 	</header>
 	<nav class="funding-tabs" aria-label="Funding tools">
-		<a class="current" href="/funders" aria-current="page">Find programmes <span>01</span></a><a
+		<span class="current">Find programmes <span>01</span></span><a
 			href="/grants"
 		>
 			Explore grant history <span>02</span>
@@ -188,13 +178,15 @@
 			</p>
 			<a href="/funders">Start your own →</a>
 		</div>
-	{:else if data.context.peerIds.length}<div class="context-note">
-			<span class="context-tag">FROM PEERS</span>
+	{:else if data.context.peerIds.length || data.context.name}<div class="context-note">
+			<span class="context-tag">YOUR WORKSPACE</span>
 			<p>
 				{#if data.context.name}<strong>{data.context.name}</strong> ·
-				{/if}{data.context.peerIds.length} peers carried over from your search.
+				{/if}{data.context.peerIds.length} peers from your search.
 			</p>
-			<a href={data.context.backHref}>Change peers →</a>
+			{#if onChangePeers}
+				<button type="button" class="context-action" onclick={onChangePeers}>Change peers →</button>
+			{:else}<a href={data.context.backHref}>Change peers →</a>{/if}
 		</div>{/if}
 	<div class="planner-layout">
 		<aside class="project-panel">
@@ -297,7 +289,9 @@
 						<p>You can still compare programme conditions below.</p>
 					{:else}<strong>Add context from your peers</strong>
 						<p>See which funds have supported similar organisations.</p>
-						<a href={data.context.backHref}>Start in Peer Finder →</a>{/if}
+						{#if onChangePeers}
+							<button type="button" class="context-action" onclick={onChangePeers}>Choose peers →</button>
+						{:else}<a href={data.context.backHref}>Start in Peer Finder →</a>{/if}{/if}
 				</div>
 			</div>
 		</aside>
@@ -576,7 +570,8 @@
 		border-bottom: 1px solid #cddacb;
 		margin-bottom: 25px;
 	}
-	.funding-tabs a {
+	.funding-tabs > a,
+	.funding-tabs > .current {
 		text-decoration: none;
 		padding: 14px 0;
 		border-radius: 0;
@@ -586,11 +581,12 @@
 		background: none;
 		box-shadow: none;
 	}
-	.funding-tabs a.current {
+	.funding-tabs .current {
 		border-bottom: 2px solid var(--accent-ink);
 		color: var(--accent-ink);
 	}
-	.funding-tabs a span {
+	.funding-tabs > a span,
+	.funding-tabs > .current span {
 		font-size: 9px;
 		opacity: 0.55;
 		margin-left: 12px;
@@ -621,6 +617,15 @@
 		font-size: 11px;
 		white-space: nowrap;
 		font-weight: 600;
+	}
+	.context-action {
+		padding: 0;
+		border: 0;
+		background: transparent;
+		color: var(--accent-ink);
+		font-size: 12px;
+		text-decoration: underline;
+		white-space: nowrap;
 	}
 	.planner-layout {
 		display: grid;
@@ -1068,10 +1073,12 @@
 		.funding-tabs {
 			gap: 25px;
 		}
-		.funding-tabs a {
+		.funding-tabs > a,
+		.funding-tabs > .current {
 			font-size: 12px;
 		}
-		.funding-tabs a span {
+		.funding-tabs > a span,
+		.funding-tabs > .current span {
 			margin-left: 5px;
 		}
 		.results-heading {
