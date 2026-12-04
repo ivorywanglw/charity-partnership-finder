@@ -2,14 +2,24 @@
 	/**
 	 * Network detail section: first-degree connections between this charity and the workspace's
 	 * peers (shared trustees as counts only, common funders), plus second-degree connections.
-	 * Graph or table view, and an optional line layer on the map. Illustrative data for now.
+	 * Graph or table view, and an optional line layer on the map. Real data: the Charity Commission
+	 * register extract (shared trustees, counts only) and 360Giving grants in GrantNav (common funders).
 	 */
 	import { untrack } from 'svelte';
 	import type { CharityRef, Provenance } from '#lib/place/types.js';
 	import { place } from '#lib/place/state.svelte.js';
-	import IllustrativeBadge from '#lib/place/ui/IllustrativeBadge.svelte';
 	import ProvenanceNote from '#lib/place/ui/ProvenanceNote.svelte';
-	import { DEFAULT_YEARS, PERIOD_OPTIONS, getNetwork, type EdgeStatus, type NetworkResult } from './data.js';
+	import {
+		DEFAULT_WINDOW,
+		METHOD_LABELS,
+		PERIOD_OPTIONS,
+		getNetwork,
+		periodText,
+		type EdgeStatus,
+		type FunderWindow,
+		type NetworkEdge,
+		type NetworkResult
+	} from './data.js';
 	import {
 		LOCATION_PROVENANCE,
 		NO_DATA,
@@ -18,9 +28,12 @@
 		STATUS_HELP,
 		STATUS_LABELS,
 		TYPE_COLORS,
+		USED_STATUSES,
 		buildNetworkLayers,
 		countText,
+		funderText,
 		hasLatLng,
+		nodeName,
 		peerRows,
 		secondDegreeRows,
 		summaryText,
@@ -31,17 +44,18 @@
 	let { charity }: { charity: CharityRef } = $props();
 
 	const uid = $props.id();
-	/** Grant period mirrored in the URL as `p.netyears` (omitted at the five-year default). */
-	const YEARS_PARAM = 'netyears';
-	const STATUSES: EdgeStatus[] = ['documented', 'calculated', 'inferred'];
+	/** Grant period mirrored in the URL as `p.netperiod` (omitted at the five-year default). */
+	const PERIOD_PARAM = 'netperiod';
 
-	const years = $derived.by(() => {
-		const v = Number(place.params[YEARS_PARAM]);
-		return (PERIOD_OPTIONS as readonly number[]).includes(v) ? v : DEFAULT_YEARS;
+	const period = $derived.by((): FunderWindow => {
+		const v = place.params[PERIOD_PARAM];
+		return PERIOD_OPTIONS.find((o) => o.value === v)?.value ?? DEFAULT_WINDOW;
 	});
 	const peers = $derived(place.context.peers.filter((p) => p.id !== charity.id));
 	const refs = $derived(new Map([charity, ...peers].map((r) => [r.id, r])));
-	const requestKey = $derived(`${charity.id}|${peers.map((p) => p.id).join(',')}|${years}`);
+	const requestKey = $derived(
+		`${charity.id}:${charity.number}|${peers.map((p) => `${p.id}:${p.number}`).join(',')}|${period}`
+	);
 
 	let result = $state<NetworkResult | null>(null);
 	let loading = $state(true);
@@ -55,11 +69,7 @@
 		untrack(() => {
 			loading = true;
 			failed = false;
-			getNetwork(
-				charity.id,
-				peers.map((p) => p.id),
-				{ years }
-			)
+			getNetwork(charity, peers, { window: period })
 				.then((r) => {
 					if (!cancelled) result = r;
 				})
@@ -102,8 +112,15 @@
 	});
 	$effect(() => () => untrack(() => place.clearLayers(OWNER)));
 
-	function setYears(value: string) {
-		place.setParam(YEARS_PARAM, Number(value) === DEFAULT_YEARS ? null : value);
+	function setPeriod(value: string) {
+		place.setParam(PERIOD_PARAM, value === DEFAULT_WINDOW ? null : value);
+	}
+
+	/** Name for one end of an edge: "this charity" for the centre, else the workspace or register name. */
+	function endName(id: string): string {
+		if (id === charity.id) return 'this charity';
+		const node = current?.nodes.find((n) => n.id === id);
+		return node ? nodeName(node, refs) : (refs.get(id)?.name ?? 'Unnamed charity');
 	}
 </script>
 
@@ -124,6 +141,23 @@
 	</span>
 {/snippet}
 
+{#snippet funderList(edge: NetworkEdge)}
+	{#if edge.funders?.length}
+		<ul class="funders">
+			{#each edge.funders as f (f.id)}
+				<li>{funderText(f, endName(edge.source), endName(edge.target))}</li>
+			{/each}
+		</ul>
+	{/if}
+{/snippet}
+
+{#snippet trusteeLine(edge: NetworkEdge)}
+	<span class="count">{countText('shared_trustees', edge.count)}</span>
+	{#if edge.method}<span class="method">{METHOD_LABELS[edge.method]}</span>{/if}
+	{@render status(edge.status)}
+	<span class="evidence">{edge.evidence}</span>
+{/snippet}
+
 {#snippet count(type: 'shared_trustees' | 'common_funders', n: number | null)}
 	{#if n === null}
 		<span class="nodata">{NO_DATA}</span>
@@ -135,11 +169,11 @@
 <section class="network" aria-labelledby="{uid}-heading" aria-busy={loading}>
 	<header class="head">
 		<h3 id="{uid}-heading">Connections with peers</h3>
-		{#if current?.illustrative}<IllustrativeBadge />{/if}
 	</header>
 
 	<p class="caveat" role="note">
-		Connections do not imply trust, endorsement, acquaintance or preferential access to funding.
+		Connections are leads worth investigating further. They do not imply trust, endorsement, acquaintance or
+		preferential access to funding.
 	</p>
 
 	{#if !peers.length}
@@ -151,8 +185,9 @@
 	{:else}
 		<p class="muted small">
 			Shared trustees are shown as counts only; trustee names and IDs are never shown. Trustee links describe
-			current appointments on {current.trusteesAsOf}. Common funders are organisations that gave grants to both
-			charities between {current.period.from} and {current.period.to}.
+			current appointments in the Charity Commission register of {current.trusteesAsOf}, matched on the register's
+			trustee ID or, with lower confidence, on trustee name. Common funders are organisations with 360Giving grants
+			to both charities {periodText(current.period)}; funders that do not publish to 360Giving are not covered.
 		</p>
 
 		<div class="toolbar">
@@ -166,9 +201,9 @@
 			</div>
 			<label class="period">
 				<span>Grant period</span>
-				<select value={String(years)} onchange={(e) => setYears(e.currentTarget.value)}>
-					{#each PERIOD_OPTIONS as y (y)}
-						<option value={String(y)}>Last {y} years</option>
+				<select value={period} onchange={(e) => setPeriod(e.currentTarget.value)}>
+					{#each PERIOD_OPTIONS as o (o.value)}
+						<option value={o.value}>{o.label}</option>
 					{/each}
 				</select>
 			</label>
@@ -193,6 +228,12 @@
 		{/if}
 
 		<p class="summary" aria-live="polite">{summaryText(current)}</p>
+		{#if current.outsideDirect}
+			<p class="muted small">
+				This charity also shares trustees with {current.outsideDirect} other London
+				{current.outsideDirect === 1 ? 'charity' : 'charities'} outside this peer set; they are not drawn.
+			</p>
+		{/if}
 
 		{#if view === 'graph'}
 			{#if firstCount}
@@ -206,9 +247,9 @@
 			<div class="table-wrap">
 				<table>
 					<caption>
-						Direct connections with charities in this peer set, listed alphabetically. 0 means none found; No data
-						means a source does not cover one of the two charities.
-						{#if current.illustrative}<IllustrativeBadge compact />{/if}
+						Direct connections with charities in this peer set, listed alphabetically. 0 means none found. No data
+						means a source does not cover one of the two charities: for trustees, it is not a London charity in the
+						register extract; for funders, 360Giving has no grant to it.
 					</caption>
 					<thead>
 						<tr>
@@ -226,26 +267,25 @@
 									<span class="sub">#{row.number}</span>
 								</th>
 								<td>
-									{@render count('shared_trustees', row.sharedTrustees)}
-									{#if row.trusteeEdge}
-										{@render status(row.trusteeEdge.status)}
-										<span class="evidence">{row.trusteeEdge.evidence}</span>
+									{#if row.trusteeEdges.length}
+										{#each row.trusteeEdges as edge (edge.id)}
+											<div class="line">{@render trusteeLine(edge)}</div>
+										{/each}
+									{:else}
+										{@render count('shared_trustees', row.sharedTrustees)}
 									{/if}
 								</td>
 								<td>
 									{@render count('common_funders', row.commonFunders)}
 									{#if row.funderEdge}
-										{#if row.funderEdge.funders?.length}
-											<span class="funders">{row.funderEdge.funders.map((f) => f.name).join(', ')}</span>
-										{/if}
+										{@render funderList(row.funderEdge)}
 										{@render status(row.funderEdge.status)}
 										<span class="evidence">{row.funderEdge.evidence}</span>
 									{/if}
 								</td>
 								<td>
-									{#if row.hasLocation}<span class="sub">Registered address</span>{:else}<span class="nodata"
-											>{NO_DATA}</span
-										>{/if}
+									{#if row.hasLocation}<span class="sub">Registered address, not a service location</span
+										>{:else}<span class="nodata">{NO_DATA}</span>{/if}
 								</td>
 							</tr>
 						{/each}
@@ -258,7 +298,11 @@
 					<table>
 						<caption>
 							Second-degree connections: charities linked to this charity through a directly connected charity.
-							{#if current.illustrative}<IllustrativeBadge compact />{/if}
+							Outside the peer set, only shared trustees are followed.
+							{#if current.outsideNotShown}
+								{current.outsideNotShown} more {current.outsideNotShown === 1 ? 'charity' : 'charities'} outside this
+								peer set {current.outsideNotShown === 1 ? 'is' : 'are'} connected this way and not listed.
+							{/if}
 						</caption>
 						<thead>
 							<tr>
@@ -279,9 +323,8 @@
 									<td>
 										<span class="type-dot" style="--c: {TYPE_COLORS[row.edge.type]}" aria-hidden="true"></span>
 										{countText(row.edge.type, row.edge.count)}
-										{#if row.edge.funders?.length}
-											<span class="funders">{row.edge.funders.map((f) => f.name).join(', ')}</span>
-										{/if}
+										{#if row.edge.method}<span class="method">{METHOD_LABELS[row.edge.method]}</span>{/if}
+										{@render funderList(row.edge)}
 									</td>
 									<td>
 										{@render status(row.edge.status)}
@@ -298,7 +341,7 @@
 		<div class="statuses">
 			<span class="label" id="{uid}-status">Status</span>
 			<dl aria-labelledby="{uid}-status">
-				{#each STATUSES as s (s)}
+				{#each USED_STATUSES as s (s)}
 					<div>
 						<dt>{@render status(s)}</dt>
 						<dd>{STATUS_HELP[s]}</dd>
@@ -508,8 +551,23 @@
 	}
 
 	.funders {
+		margin: 0.15rem 0 0;
+		padding-left: 1rem;
 		font-size: 0.75rem;
 		color: var(--ink-soft, #2f4f4a);
+	}
+
+	.method {
+		font-size: 0.72rem;
+		color: var(--ink-soft, #2f4f4a);
+	}
+
+	.line + .line {
+		margin-top: 0.4rem;
+	}
+
+	.line > span {
+		display: block;
 	}
 
 	.evidence {

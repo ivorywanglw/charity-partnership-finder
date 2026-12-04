@@ -2,9 +2,8 @@
  * Pure helpers for the Network section: radial graph layout, table rows, count wording and the
  * map line layers. No Svelte, no fetching, so they are unit-tested in graph.test.ts.
  */
-import { ILLUSTRATIVE } from '../../fake.js';
 import type { CharityRef, LineItem, LineLayer, Provenance } from '../../types.js';
-import type { EdgeStatus, NetworkEdge, NetworkNode, NetworkResult, RelationshipType } from './data.js';
+import type { EdgeStatus, FunderRef, NetworkEdge, NetworkNode, NetworkResult, RelationshipType } from './data.js';
 
 export const OWNER = 'network';
 export const NO_DATA = 'No data';
@@ -27,10 +26,13 @@ export const STATUS_LABELS: Record<EdgeStatus, string> = {
 };
 
 export const STATUS_HELP: Record<EdgeStatus, string> = {
-	documented: 'Stated in a published record.',
+	documented: 'From published records: the same register trustee ID on both boards, or grants to both from the same funder.',
 	calculated: 'Computed from published records.',
-	inferred: 'Matched by name or similar, so it may be wrong.'
+	inferred: 'Matched on trustee names under different IDs, so it may be two different people.'
 };
+
+/** Statuses the real network data uses (shared trustees by ID or by name, common funders). */
+export const USED_STATUSES: EdgeStatus[] = ['documented', 'inferred'];
 
 /** SVG stroke-dasharray per status (empty string = solid). */
 export const STATUS_DASH: Record<EdgeStatus, string> = {
@@ -52,6 +54,20 @@ export const LOCATION_PROVENANCE: Provenance = {
 	resolution: 'Registered address postcode',
 	evidence_type: 'registered_address'
 };
+
+/** "Funder: 2 grants to A, 1 to B" (counts in the edge's grant period). */
+export function funderText(f: FunderRef, sourceName: string, targetName: string): string {
+	const grants = (n: number) => `${n} grant${n === 1 ? '' : 's'}`;
+	return `${f.name}: ${grants(f.a.grants)} to ${sourceName}, ${f.b.grants} to ${targetName}`;
+}
+
+/** Funder names for a short label: the first few, then "and N more". */
+export function funderNames(funders: FunderRef[] | undefined, max = 5): string {
+	if (!funders?.length) return '';
+	const names = funders.slice(0, max).map((f) => f.name);
+	const more = funders.length - names.length;
+	return more > 0 ? `${names.join(', ')} and ${more} more` : names.join(', ');
+}
 
 /** "No data" for null; otherwise "0 shared trustees", "1 common funder", ... */
 export function countText(type: RelationshipType, count: number | null): string {
@@ -223,9 +239,13 @@ export type PeerRow = {
 	name: string;
 	number: string;
 	href?: string;
-	/** null = No data (a source does not cover one of the two charities). 0 = none found. */
+	/**
+	 * null = No data (a source does not cover one of the two charities). 0 = none found.
+	 * Otherwise the total over both matching methods; `trusteeEdges` keeps them apart.
+	 */
 	sharedTrustees: number | null;
-	trusteeEdge: NetworkEdge | null;
+	/** One edge per matching method: trustee ID (documented) first, then name match (inferred). */
+	trusteeEdges: NetworkEdge[];
 	commonFunders: number | null;
 	funderEdge: NetworkEdge | null;
 	hasLocation: boolean;
@@ -238,22 +258,24 @@ export const hasLatLng = (c: CharityRef | undefined) =>
 export function peerRows(charityId: string, result: NetworkResult, peers: CharityRef[]): PeerRow[] {
 	const centre = result.coverage[charityId];
 	const direct = (id: string, type: RelationshipType) =>
-		result.edges.find(
+		result.edges.filter(
 			(e) => e.type === type && ((e.source === charityId && e.target === id) || (e.source === id && e.target === charityId))
-		) ?? null;
+		);
+	const rank = (e: NetworkEdge) => (e.status === 'documented' ? 0 : e.status === 'calculated' ? 1 : 2);
 	return peers
 		.filter((p) => p.id !== charityId)
 		.map((p): PeerRow => {
 			const cov = result.coverage[p.id];
-			const trusteeEdge = direct(p.id, 'shared_trustees');
-			const funderEdge = direct(p.id, 'common_funders');
+			const trusteeEdges = direct(p.id, 'shared_trustees').sort((a, b) => rank(a) - rank(b));
+			const funderEdge = direct(p.id, 'common_funders')[0] ?? null;
 			return {
 				id: p.id,
 				name: p.name,
 				number: p.number,
 				href: p.href,
-				sharedTrustees: cov?.trustees && centre?.trustees !== false ? (trusteeEdge?.count ?? 0) : null,
-				trusteeEdge,
+				sharedTrustees:
+					cov?.trustees && centre?.trustees !== false ? trusteeEdges.reduce((sum, e) => sum + e.count, 0) : null,
+				trusteeEdges,
 				commonFunders: cov?.grants && centre?.grants !== false ? (funderEdge?.count ?? 0) : null,
 				funderEdge,
 				hasLocation: hasLatLng(p)
@@ -329,13 +351,14 @@ export function buildNetworkLayers(
 			if (!other || !first.has(other)) continue;
 			const peer = refs.get(other);
 			if (!peer || !hasLatLng(peer)) continue;
-			const funders = e.funders?.length ? ` (${e.funders.map((f) => f.name).join(', ')})` : '';
+			const funders = e.funders?.length ? ` (${funderNames(e.funders)})` : '';
+			const method = e.type === 'shared_trustees' && e.status === 'inferred' ? ', matched on names, may be different people' : '';
 			lines.push({
 				id: e.id,
 				from,
 				to: [peer.lat as number, peer.lng as number],
 				weight: e.count,
-				label: `${charity.name} to ${peer.name}: ${countText(type, e.count)}${funders}. ${STATUS_LABELS[e.status]}.${e.illustrative ? ' Illustrative.' : ''}`,
+				label: `${charity.name} to ${peer.name}: ${countText(type, e.count)}${funders}${method}. ${STATUS_LABELS[e.status]}. Each end is a registered address, not a service location.`,
 				status: e.status
 			});
 		}
@@ -347,8 +370,14 @@ export function buildNetworkLayers(
 			order: 50,
 			color: TYPE_COLORS[type],
 			lines,
-			legend: [{ label: `${TYPE_LABELS[type]} (line width = count)`, swatch: 'line', color: TYPE_COLORS[type] }],
-			provenance: result.illustrative ? [ILLUSTRATIVE, LOCATION_PROVENANCE] : [...result.provenance, LOCATION_PROVENANCE],
+			legend: [
+				{
+					label: `${TYPE_LABELS[type]} (line width = count; each end is a registered address, not a service location)`,
+					swatch: 'line',
+					color: TYPE_COLORS[type]
+				}
+			],
+			provenance: [...result.provenance, LOCATION_PROVENANCE],
 			illustrative: result.illustrative
 		});
 	}
