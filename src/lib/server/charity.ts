@@ -459,6 +459,17 @@ function locationScore(distanceMiles: number | null) {
 	return 2;
 }
 
+function milesBetween(lat1: number, lng1: number, lat2: number, lng2: number) {
+	const toRad = (d: number) => (d * Math.PI) / 180;
+	const dLat = toRad(lat2 - lat1);
+	const dLng = toRad(lng2 - lng1);
+	const a =
+		Math.sin(dLat / 2) ** 2 +
+		Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) ** 2;
+	const km = 2 * 6371 * Math.asin(Math.min(1, Math.sqrt(a)));
+	return Math.round((km / 1.60934) * 10) / 10;
+}
+
 export async function findPeers(input: PeerSearchInput): Promise<{
 	focus: LiveCharity | null;
 	peers: PeerMatch[];
@@ -553,14 +564,26 @@ export async function findPeers(input: PeerSearchInput): Promise<{
 		const sharedTags = tags.length
 			? tags.filter((t) => peerTags.includes(t) || text.toLowerCase().includes(t))
 			: peerTags.slice(0, 4);
-		const distanceMiles = hit.distance_miles ?? null;
+		const key = hit.postcode?.replace(/\s+/g, '').toUpperCase() ?? '';
+		const geo = key ? geoMap.get(key) : undefined;
+		const lat = geo?.lat ?? null;
+		const lng = geo?.lng ?? null;
+		let distanceMiles = hit.distance_miles ?? null;
+		if (
+			distanceMiles == null &&
+			origin &&
+			lat != null &&
+			lng != null &&
+			Number.isFinite(lat) &&
+			Number.isFinite(lng)
+		) {
+			distanceMiles = milesBetween(origin.lat, origin.lng, lat, lng);
+		}
 		const distanceKm =
 			distanceMiles == null ? null : Math.round(distanceMiles * 1.60934 * 10) / 10;
 		const purpose = purposeScore(tags, text, sharedTags);
 		const size = sizeScore(focusIncome, hit.latest_income);
 		const location = locationScore(distanceMiles);
-		const key = hit.postcode?.replace(/\s+/g, '').toUpperCase() ?? '';
-		const geo = key ? geoMap.get(key) : undefined;
 		return {
 			id: hit.id,
 			name: hit.name,
@@ -571,8 +594,8 @@ export async function findPeers(input: PeerSearchInput): Promise<{
 			income: hit.latest_income,
 			sizeBand: hit.latest_income == null ? 'Unknown size' : incomeBand(hit.latest_income),
 			postcode: hit.postcode,
-			lat: geo?.lat ?? null,
-			lng: geo?.lng ?? null,
+			lat,
+			lng,
 			area: hit.town || geo?.adminDistrict || null,
 			distanceKm,
 			distanceMiles,
@@ -591,10 +614,19 @@ export async function findPeers(input: PeerSearchInput): Promise<{
 
 	if (sort === 'distance') {
 		peers.sort(
-			(a, b) => (a.distanceMiles ?? 999) - (b.distanceMiles ?? 999) || b.score.total - a.score.total
+			(a, b) =>
+				(a.distanceMiles ?? Number.POSITIVE_INFINITY) -
+					(b.distanceMiles ?? Number.POSITIVE_INFINITY) || b.score.total - a.score.total
 		);
 	} else if (sort === 'income') {
-		peers.sort((a, b) => (b.income ?? 0) - (a.income ?? 0) || b.score.total - a.score.total);
+		peers.sort((a, b) => {
+			const ai = a.income;
+			const bi = b.income;
+			if (ai == null && bi == null) return b.score.total - a.score.total;
+			if (ai == null) return 1;
+			if (bi == null) return -1;
+			return bi - ai || b.score.total - a.score.total;
+		});
 	} else {
 		peers.sort((a, b) => b.score.total - a.score.total);
 	}
@@ -673,7 +705,9 @@ export async function findPeers(input: PeerSearchInput): Promise<{
 			trustees: peer.trustees ?? []
 		});
 	}
-	const trusteeGraph = buildTrusteeGraph(boards);
+	const trusteeGraph = buildTrusteeGraph(boards, {
+		keepBoardIds: focusResolved ? [focusResolved.id] : []
+	});
 
 	return {
 		focus: focusResolved,

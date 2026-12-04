@@ -1,0 +1,39 @@
+name: Review funding programmes
+on:
+  schedule:
+    - cron: '17 7 * * *' # UTC; 07:17 GMT / 08:17 BST
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: funding-source-review
+  cancel-in-progress: false
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Check official sources
+        id: review
+        continue-on-error: true
+        run: python3 scripts/check_funding_sources.py
+      - name: Publish review queue
+        if: always()
+        run: |
+          if [ -f reports/funding-review.md ]; then
+            cat reports/funding-review.md >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: funding-review-${{ github.run_id }}
+          path: reports/funding-review.*
+          if-no-files-found: error
+          retention-days: 90
+      - name: Flag reviews and failed checks
+        if: steps.review.outcome == 'failure'
+        run: exit 1

@@ -220,17 +220,41 @@
 		width: 100%;
 		cursor: pointer;
 		font: inherit;
+		color: var(--ink);
+		background: #ffffff;
+		border: 1px solid var(--line);
 		transition:
 			border-color 140ms ease,
+			background 140ms ease,
+			color 140ms ease,
 			transform 140ms ease,
 			box-shadow 140ms ease;
 	}
 
+	/* Override global dark button:hover — keep soft teal highlight */
 	.child-node:hover,
+	.child-node:hover:not(:disabled),
 	.child-node.on {
+		background: var(--accent-soft);
+		border-color: var(--accent-line);
+		color: var(--ink);
+		transform: translateY(-1px);
+		box-shadow: 0 8px 18px rgba(22, 101, 52, 0.1);
+	}
+
+	.child-node.on {
+		background: var(--accent-soft);
 		border-color: var(--accent);
-		transform: translateY(-2px);
-		box-shadow: 0 10px 22px rgba(22, 101, 52, 0.14);
+	}
+
+	.child-node:hover .node-title,
+	.child-node.on .node-title {
+		color: var(--accent-ink);
+	}
+
+	.child-node:hover .node-sub,
+	.child-node.on .node-sub {
+		color: var(--mute);
 	}
 
 	.node-link {
