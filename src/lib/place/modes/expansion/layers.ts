@@ -10,8 +10,8 @@ import {
 	type Classified,
 	type Tercile
 } from './bivariate.js';
-import type { ExpansionData, ExpansionRow } from './data.js';
-import { needText, provisionText } from './format.js';
+import { uniqueProvenance, type ExpansionData, type ExpansionRow } from './data.js';
+import { needStatusNote, needText, provisionText } from './format.js';
 
 export const OWNER = 'expansion';
 export const BIVARIATE_LAYER_ID = 'expansion:bivariate';
@@ -34,7 +34,7 @@ export function bivariateLegend(): LegendItem[] {
 	];
 }
 
-/** Borough choropleth coloured by bivariate cell, with raw values in the tooltip. ILLUSTRATIVE. */
+/** Borough choropleth coloured by bivariate cell, with raw values and their sources in the tooltip. */
 export function bivariateLayer(
 	boundary: LayerManifestEntry,
 	data: ExpansionData,
@@ -44,16 +44,16 @@ export function bivariateLayer(
 	const tooltipByCode: Record<string, string> = {};
 	for (const row of rows) {
 		fillByCode[row.code] = bivariateColor(row.cell);
+		const status = needStatusNote(row);
 		tooltipByCode[row.code] = [
 			bivariateLabel(row.cell),
-			`Need: ${needText(row, data.indicator)}`,
-			`Provision: ${provisionText(row)}`,
-			'Illustrative data'
+			`Need: ${needText(row, data.indicator)}${status ? ` (${status})` : ''}`,
+			`Provision: ${provisionText(row)}`
 		].join(' · ');
 	}
 	return polygonLayerFromManifest(boundary, {
 		id: BIVARIATE_LAYER_ID,
-		title: `${data.indicator.label} against ${data.activity.label.toLowerCase()} provision`,
+		title: `${data.indicator.label} against local ${data.activity.label} charities`,
 		order: 20,
 		level: 'borough',
 		style: { color: '#ffffff', weight: 1, fill_color: NO_DATA_COLOR, fill_opacity: 0.78 },
@@ -61,8 +61,7 @@ export function bivariateLayer(
 		tooltipByCode,
 		selectable: true,
 		legend: bivariateLegend(),
-		provenance: [data.needProvenance, data.provisionProvenance, boundary.provenance],
-		illustrative: true
+		provenance: uniqueProvenance([...data.provenance, boundary.provenance])
 	});
 }
 

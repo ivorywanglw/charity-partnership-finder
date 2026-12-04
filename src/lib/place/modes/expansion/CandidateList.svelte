@@ -4,10 +4,9 @@
 	 * no score, no rank, no ordering by size.
 	 */
 	import ProvenanceNote from '#lib/place/ui/ProvenanceNote.svelte';
-	import IllustrativeBadge from '#lib/place/ui/IllustrativeBadge.svelte';
 	import type { Classified } from './bivariate.js';
 	import type { ExpansionData, ExpansionRow } from './data.js';
-	import { needText, provisionSourceLabel, provisionText } from './format.js';
+	import { needCountsLabel, needText, provisionShareText, provisionSourceLabel, provisionText } from './format.js';
 
 	let {
 		candidates,
@@ -20,12 +19,13 @@
 		selectedCode: string | null;
 		onselect: (row: ExpansionRow) => void;
 	} = $props();
+
+	const counts = $derived(needCountsLabel(data.indicator));
 </script>
 
 <section class="candidates" aria-labelledby="expansion-candidates-title">
 	<header>
 		<h3 id="expansion-candidates-title">Worth investigating further</h3>
-		<IllustrativeBadge compact />
 	</header>
 	<p class="note">
 		Boroughs in the higher-need, lower-provision cell, listed alphabetically. They are not scored or ranked.
@@ -34,10 +34,11 @@
 	</p>
 
 	{#if candidates.length === 0}
-		<p class="empty">No borough falls in the higher-need, lower-provision cell for this need and activity.</p>
+		<p class="empty">No borough falls in the higher-need, lower-provision cell for this need and category.</p>
 	{:else}
 		<ul>
 			{#each candidates as row (row.code)}
+				{@const share = provisionShareText(row, data.activity)}
 				<li class:selected={row.code === selectedCode}>
 					<button
 						type="button"
@@ -47,13 +48,19 @@
 					>
 					<dl>
 						<dt>Need</dt>
-						<dd>{data.indicator.label}: {needText(row, data.indicator)}</dd>
+						<dd>
+							{data.indicator.label}: {needText(row, data.indicator)}
+							{#if counts}<small>{counts}</small>{/if}
+						</dd>
 						<dt>Provision</dt>
-						<dd>{data.activity.label}: {provisionText(row)}</dd>
+						<dd>
+							Local charities tagged {data.activity.label}: {provisionText(row)}
+							{#if share}<small>{share}</small>{/if}
+						</dd>
 						<dt>Counted from</dt>
-						<dd>{provisionSourceLabel(row.provision.source, row.provision.nationalExcluded)}</dd>
+						<dd>{provisionSourceLabel(row.provision.nationalExcluded)}</dd>
 					</dl>
-					<ProvenanceNote provenance={[data.needProvenance, data.provisionProvenance]} />
+					<ProvenanceNote provenance={data.provenance} />
 				</li>
 			{/each}
 		</ul>
@@ -140,5 +147,11 @@
 		margin: 0;
 		color: var(--ink);
 		font-variant-numeric: tabular-nums;
+	}
+
+	dd small {
+		display: block;
+		color: var(--mute);
+		font-size: 0.74rem;
 	}
 </style>

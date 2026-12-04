@@ -1,14 +1,13 @@
 <script lang="ts">
 	/**
-	 * Expansion candidates: pick a need indicator and an activity area, see need against relevant
-	 * provision per borough as a bivariate map, a scatter plot or a table, and the boroughs in the
-	 * higher-need, lower-provision cell. ILLUSTRATIVE data until the place-data API lands.
+	 * Expansion candidates: pick a need indicator (real borough figures) and a UK-CAT category, see need
+	 * against local charity provision per 10,000 residents as a bivariate map, a scatter plot or a
+	 * table, and the boroughs in the higher-need, lower-provision cell. No score, no ranking.
 	 */
 	import type { FeatureCollection } from 'geojson';
 	import { onDestroy, onMount, untrack } from 'svelte';
 	import { publishedLayers } from '#lib/place/registry.js';
 	import { place } from '#lib/place/state.svelte.js';
-	import IllustrativeBadge from '#lib/place/ui/IllustrativeBadge.svelte';
 	import ProvenanceNote from '#lib/place/ui/ProvenanceNote.svelte';
 	import BivariateLegend from './BivariateLegend.svelte';
 	import CandidateList from './CandidateList.svelte';
@@ -17,15 +16,28 @@
 	import { bivariateLabel, candidateRows, classifyBivariate } from './bivariate.js';
 	import { loadBoundaries } from './boundaries.js';
 	import {
+		DEFAULT_ACTIVITY_ID,
+		DEFAULT_INDICATOR_ID,
+		boroughBasisText,
 		getExpansionData,
+		groupByTheme,
 		listActivities,
 		listNeedIndicators,
+		uniqueProvenance,
 		type Activity,
 		type ExpansionData,
 		type ExpansionRow,
 		type NeedIndicator
 	} from './data.js';
-	import { needText, provisionSourceLabel, provisionText } from './format.js';
+	import {
+		formatInt,
+		needCountsLabel,
+		needStatusNote,
+		needText,
+		provisionShareText,
+		provisionSourceLabel,
+		provisionText
+	} from './format.js';
 	import { OWNER, bivariateLayer, selectedLayer } from './layers.js';
 
 	const P_INDICATOR = 'expansion.indicator';
@@ -40,20 +52,26 @@
 	let failed = $state<string | null>(null);
 	let boundaries = $state<FeatureCollection | null>(null);
 	let view = $state<'chart' | 'table'>('chart');
+	let showAllIndicators = $state(false);
 
-	const indicatorId = $derived(
-		indicators.find((i) => i.id === place.params[P_INDICATOR])?.id ?? indicators[0]?.id ?? null
-	);
-	const activityId = $derived(
-		activities.find((a) => a.id === place.params[P_ACTIVITY])?.id ?? activities[0]?.id ?? null
-	);
+	const choose = <T extends { id: string }>(items: T[], wanted: string | undefined, fallback: string) =>
+		(items.find((i) => i.id === wanted) ?? items.find((i) => i.id === fallback) ?? items[0])?.id ?? null;
+
+	const indicatorId = $derived(choose(indicators, place.params[P_INDICATOR], DEFAULT_INDICATOR_ID));
+	const activityId = $derived(choose(activities, place.params[P_ACTIVITY], DEFAULT_ACTIVITY_ID));
+	const indicator = $derived(indicators.find((i) => i.id === indicatorId) ?? null);
 	const activity = $derived(activities.find((a) => a.id === activityId) ?? null);
+
+	/** The registry's short list by default; the chosen indicator always stays in the list. */
+	const indicatorGroups = $derived(
+		groupByTheme(indicators.filter((i) => showAllIndicators || i.featured || i.id === indicatorId))
+	);
 
 	const classified = $derived(
 		data
 			? classifyBivariate(
 					data.rows,
-					(r) => r.need.rate,
+					(r) => r.need.value,
 					(r) => r.provision.per10k
 				)
 			: null
@@ -69,7 +87,7 @@
 				activities = a;
 			})
 			.catch(() => {
-				failed = 'Could not load the list of indicators and activities.';
+				failed = 'Could not load the list of need indicators and UK-CAT categories.';
 				loading = false;
 			});
 		if (boundary) {
@@ -96,7 +114,7 @@
 			})
 			.catch(() => {
 				if (stale) return;
-				failed = 'Could not load need and provision for this combination.';
+				failed = 'Could not load need and provision for this indicator and category.';
 				loading = false;
 			});
 		return () => {
@@ -125,44 +143,65 @@
 			<p class="kicker">Place</p>
 			<h2>Expansion candidates</h2>
 		</div>
-		<IllustrativeBadge />
 	</header>
 	<p class="lede">
-		Compare a need with relevant provision in each London borough. Boroughs where need is in the higher third and
-		provision in the lower third are listed as worth investigating further. There is no score and no ranking.
+		Compare a need with local charity provision in each London borough. Boroughs where need is in the higher third
+		and provision in the lower third are listed as worth investigating further. There is no score and no ranking.
 	</p>
 
 	<div class="controls">
+		<div class="field-stack">
+			<label class="field">
+				Need indicator (borough figures)
+				<select
+					value={indicatorId ?? ''}
+					disabled={!indicators.length}
+					onchange={(e) => place.setParam(P_INDICATOR, e.currentTarget.value)}
+				>
+					{#each indicatorGroups as group (group.theme)}
+						<optgroup label={group.label}>
+							{#each group.indicators as i (i.id)}
+								<option value={i.id}>{i.label}</option>
+							{/each}
+						</optgroup>
+					{/each}
+				</select>
+			</label>
+			<label class="check">
+				<input type="checkbox" bind:checked={showAllIndicators} disabled={!indicators.length} />
+				Show all {indicators.length || ''} indicators
+			</label>
+		</div>
 		<label class="field">
-			Need indicator
-			<select
-				value={indicatorId ?? ''}
-				disabled={!indicators.length}
-				onchange={(e) => place.setParam(P_INDICATOR, e.currentTarget.value)}
-			>
-				{#each indicators as i (i.id)}
-					<option value={i.id}>{i.label}</option>
-				{/each}
-			</select>
-		</label>
-		<label class="field">
-			Activity area
+			Activity area (UK-CAT category)
 			<select
 				value={activityId ?? ''}
 				disabled={!activities.length}
 				onchange={(e) => place.setParam(P_ACTIVITY, e.currentTarget.value)}
 			>
 				{#each activities as a (a.id)}
-					<option value={a.id}>{a.label}</option>
+					<option value={a.id}>{a.label} ({a.code})</option>
 				{/each}
 			</select>
 		</label>
 	</div>
+	{#if indicator}
+		<p class="mapping">
+			Need: {indicator.label}, {boroughBasisText(indicator)}; {indicator.period}.
+			{#if indicator.higherIsWorse === null}
+				<span class="muted-inline">This is context rather than a measure of need in itself.</span>
+			{/if}
+		</p>
+	{/if}
 	{#if activity}
 		<p class="mapping">
-			Counts as relevant provision:
-			{#each activity.tags as tag (tag)}<span class="tag">{tag}</span>{' '}{/each}
-			<span class="muted-inline">(illustrative activity tags)</span>
+			Counts as relevant provision: charities tagged
+			<span class="tag">{activity.code} {activity.label}</span>
+			whose declared area of operation lists the borough, per 10,000 residents.
+			<span class="muted-inline"
+				>UK-CAT tags are modelled from charity names and activities ({formatInt(activity.charities)} London
+				charities carry this one). Declared areas are self-reported.</span
+			>
 		</p>
 	{/if}
 
@@ -194,11 +233,13 @@
 				<BivariateLegend
 					needBreaks={classified.needBreaks}
 					provisionBreaks={classified.provisionBreaks}
-					needLabel={data.indicator.label}
+					indicator={data.indicator}
+					provisionLabel="Local charities tagged {data.activity.label}"
 				/>
 				<ScatterPlot
 					rows={classified.rows}
 					indicator={data.indicator}
+					activity={data.activity}
 					needBreaks={classified.needBreaks}
 					provisionBreaks={classified.provisionBreaks}
 					{selectedCode}
@@ -211,6 +252,9 @@
 		</div>
 
 		{#if selectedRow}
+			{@const status = needStatusNote(selectedRow)}
+			{@const counts = needCountsLabel(data.indicator)}
+			{@const share = provisionShareText(selectedRow, data.activity)}
 			<section class="card selected" aria-live="polite" aria-labelledby="expansion-selected-title">
 				<div class="card-head">
 					<h3 id="expansion-selected-title">{selectedRow.name}</h3>
@@ -221,11 +265,17 @@
 				<p class="cell-label">{bivariateLabel(selectedRow.cell)}</p>
 				<dl>
 					<dt>Need</dt>
-					<dd>{data.indicator.label}: {needText(selectedRow, data.indicator)}</dd>
+					<dd>
+						{data.indicator.label}: {needText(selectedRow, data.indicator)}{status ? ` (${status})` : ''}
+						{#if counts}<small>{counts}</small>{/if}
+					</dd>
 					<dt>Provision</dt>
-					<dd>{data.activity.label}: {provisionText(selectedRow)}</dd>
+					<dd>
+						Local charities tagged {data.activity.label}: {provisionText(selectedRow)}
+						{#if share}<small>{share}</small>{/if}
+					</dd>
 					<dt>Counted from</dt>
-					<dd>{provisionSourceLabel(selectedRow.provision.source, selectedRow.provision.nationalExcluded)}</dd>
+					<dd>{provisionSourceLabel(selectedRow.provision.nationalExcluded)}</dd>
 				</dl>
 			</section>
 		{/if}
@@ -234,9 +284,7 @@
 
 		<footer class="sources">
 			<ProvenanceNote
-				provenance={boundary
-					? [data.needProvenance, data.provisionProvenance, boundary.provenance]
-					: [data.needProvenance, data.provisionProvenance]}
+				provenance={boundary ? uniqueProvenance([...data.provenance, boundary.provenance]) : data.provenance}
 			/>
 		</footer>
 	{/if}
@@ -283,6 +331,24 @@
 		display: grid;
 		grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
 		gap: 0.6rem;
+	}
+
+	.field-stack {
+		display: grid;
+		gap: 0.25rem;
+		min-width: 0;
+	}
+
+	.field-stack select {
+		max-width: 100%;
+	}
+
+	.check {
+		display: flex;
+		align-items: center;
+		gap: 0.35rem;
+		font-size: 0.74rem;
+		color: var(--mute);
 	}
 
 	.mapping {
@@ -394,6 +460,12 @@
 	dd {
 		margin: 0;
 		font-variant-numeric: tabular-nums;
+	}
+
+	dd small {
+		display: block;
+		color: var(--mute);
+		font-size: 0.74rem;
 	}
 
 	.sources {
