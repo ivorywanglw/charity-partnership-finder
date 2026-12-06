@@ -1,16 +1,17 @@
-# Charity Peer Finder
+# Charity Partnership Finder
 
-Find UK charities that work on similar issues, at a similar scale, near a given place — then compare them and draft a partnership brief.
+A place-based partnership, peer and funding finder for charities. Find UK charities that work on similar issues, at a similar scale, near a given place. See what a local area needs and who already works there. Then shortlist partners, look for shared funders and draft a partnership brief.
 
-Built for **Charity Tools Hack Day #1** (4 December 2026). Live at [hd1-charity-toolkit.poteris.dev](https://hd1-charity-toolkit.poteris.dev).
+This project started at **Charity Tools Hack Day #1** (4 December 2026) and is now developed independently. See [Origin and credits](#origin-and-credits).
 
 | | |
 | --- | --- |
-| **Problem** | Local charities often cannot see who else serves the same communities or causes nearby. |
-| **Approach** | Query public register data, score peers on purpose / size / location, map and compare them. |
+| **Problem** | Local charities often cannot see who else serves the same communities or causes nearby, what the area needs, or which funders back similar work. |
+| **Approach** | Query public register data, score peers on purpose / size / location, and add open place data (London first) on a shared map. |
 | **Stack** | SvelteKit 3 · Svelte 5 · TypeScript · Leaflet · Cloudflare Workers |
 | **Licence** | [AGPL-3.0-or-later](./LICENSE) |
-| **Repository** | [github.com/poteris-hackday-projects/hd1-charity-toolkit](https://github.com/poteris-hackday-projects/hd1-charity-toolkit) |
+| **Repository** | [github.com/ivorywanglw/charity-partnership-finder](https://github.com/ivorywanglw/charity-partnership-finder) |
+| **Started as** | [poteris-hackday-projects/hd1-charity-toolkit](https://github.com/poteris-hackday-projects/hd1-charity-toolkit) |
 
 ---
 
@@ -20,7 +21,8 @@ Built for **Charity Tools Hack Day #1** (4 December 2026). Live at [hd1-charity-
 | --- | --- |
 | **Workspace** | Purpose / charity number / postcode search with radius, income, register, age and school-noise filters. Purpose autocomplete. Optional “Near me” geolocation for a UK postcode. |
 | **Map** | Leaflet map of origin, focus charity and peers (Esri streets or OSM). Region shortcuts and fly-to on selection. |
-| **Compare** | Shortlist of **three** peers by default (top matches auto-selected after each search). Side-by-side facts and optional AI partnership brief. |
+| **Collaborate** | Shortlist of **three** peers by default (top matches auto-selected after each search). Side-by-side facts, collaboration suggestions and an optional AI partnership brief. |
+| **Place** (London) | Off by default: switch it on in the Workspace or open `/?place=1`. Adds borough, ward, MSOA and LSOA layers and three modes: **Around me** (charities, community assets and activity sessions near the search), **Needs vs provision** (148 open indicators against local charity provision) and **Expansion candidates**. An area profile, a network view and **Ask** / **Explain** tools work from the same loaded data. Every layer shows its source and licence. |
 | **Funders** | Workspace tab carries over selected peers, purpose and location. A shortcut after search invites users to explore funders. One **Find funding** search combines reviewed programmes and current web discoveries; the form and results persist between tabs. Direct `/funders` links still work. |
 | **Grant history** | `/grants` browses public grant awards and programme sources. Import and refresh instructions are in [the funding guide](docs/funders.md). |
 | **Trustees** | Many-to-many graph of people ↔ boards from enriched search results, plus charity-number lookup. |
@@ -45,7 +47,8 @@ SvelteKit (Cloudflare Workers)
   ├─ postcodes.io   — geocode / reverse geocode / bulk HQ coords
   ├─ OpenRouter     — optional LLM briefs (server-only key)
   ├─ D1             — imported grant history + funding search cache
-  └─ Tavily         — optional current funding search (server-only key)
+  ├─ Tavily         — optional current funding search (server-only key)
+  └─ static/place/  — open place data for London, exported by scripts/place/
 ```
 
 **Principles**
@@ -62,7 +65,7 @@ SvelteKit (Cloudflare Workers)
 3. Filter school / PTA noise when enabled; enrich top hits (activities, website, classifications, trustees).
 4. Geocode postcodes; score purpose / size / location; return peers, map points and a trustee graph.
 5. Client applies workspace defaults (compare shortlist of 3, basemap, auto-open top match, etc.).
-6. **Explore funders** opens the Funders tab with selected peers and public project context; register IDs are translated to the identifiers used by grant records. Returning to Workspace or Compare preserves the search and peer selection.
+6. **Explore funders** opens the Funders tab with selected peers and public project context; register IDs are translated to the identifiers used by grant records. Returning to Workspace or Collaborate preserves the search and peer selection.
 
 ### Scoring (summary)
 
@@ -90,6 +93,7 @@ src/
       PeerMap.svelte           # Leaflet map
       TrusteeChart.svelte      # Trustee hierarchy view
     funding/                   # Funding planner, matching, source cards, workspace handoff
+    place/                     # Place: map layers, modes, detail sections, tools, data loaders
     data/peers.ts              # Purpose vocabulary, income presets, map regions
     server/
       charity.ts               # OpenCharities + scoring + geocoding
@@ -99,7 +103,7 @@ src/
       auth.ts                  # Demo admin profile helpers (no login UI)
     trustees.ts                # Graph helpers shared with the UI
   routes/
-    +page.svelte               # Main workspace / compare / trustees / sources
+    +page.svelte               # Main workspace / collaborate / trustees / sources
     +page.server.ts            # Search load
     settings/                  # Full settings UI
     funders/                   # Separate funding planner
@@ -107,7 +111,10 @@ src/
     api/funders/               # Peer-supported funders + live funding search
     api/brief/                 # POST partnership brief
     api/trustees/              # Charity trustee lookup
+    api/place/query/           # Ask / Explain tools for Place
     peers/+page.server.ts      # Redirect → /
+static/place/                  # Exported place data and boundary layers (London)
+scripts/place/                 # DuckDB export scripts that build static/place/
 data/
   Charity-Peer-Finder-Data.xlsx
 ```
@@ -134,10 +141,10 @@ pnpm preview      # Worker-shaped preview on :8787
 | --- | --- | --- |
 | `SITE_URL` | `.env.development` / `wrangler.jsonc` `vars` | Canonical app URL |
 | `OPENROUTER_MODEL` | `.env.development` / Worker vars | Model id (default `openrouter/auto`) |
-| `OPENROUTER_API_KEY` | **gitignored** `.env.development.local` or hack-day Environment | Enables AI briefs |
+| `OPENROUTER_API_KEY` | **gitignored** `.env.development.local` or Worker secret | Enables AI briefs and the Place Ask / Explain tools |
 | `TAVILY_API_KEY` | **gitignored** `.env.development.local` or Worker secret | Enables current funding searches |
 
-Copy non-secrets from `.env.development`. Put the LLM key only in `.env.development.local` (or the project Environment panel for production). Without a key, Compare still works with a heuristic brief.
+Copy non-secrets from `.env.development`. Put the LLM key only in `.env.development.local` (or a Worker secret in production). Without a key, Collaborate still works with a heuristic brief.
 
 Funders can compare reviewed programmes without Tavily. Peer award evidence needs an imported D1 grant snapshot; setup, refresh jobs and funding checks are documented in [docs/funders.md](docs/funders.md). Live discoveries show source links and checks still needed; a search result does not confirm that applications are open.
 
@@ -146,10 +153,9 @@ Funders can compare reviewed programmes without Tavily. Peer award evidence need
 ## Deployment
 
 - Hosting: Cloudflare Workers via `@sveltejs/adapter-cloudflare`
-- Public URL: `https://hd1-charity-toolkit.poteris.dev` (`SITE_URL` in `wrangler.jsonc`)
-- CI: push / merge to `main` runs `.github/workflows/deploy.yml` and deploys the Worker
+- CI: a push to `main` runs `.github/workflows/deploy.yml`, which builds the app and deploys a Worker named after the repository. It reads `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` from a `production` environment.
 
-Do not enable `workers_dev` in this hack-day setup; the deploy token is scoped to this Worker only.
+**Status:** this repository does not deploy yet. `wrangler.jsonc` still names the hack-day D1 database, R2 bucket, email sender and `SITE_URL`. Replace them with your own Cloudflare resources, add the two secrets, then enable Actions. The hack-day version is still live at [hd1-charity-toolkit.poteris.dev](https://hd1-charity-toolkit.poteris.dev).
 
 ---
 
@@ -166,16 +172,35 @@ Do not enable `workers_dev` in this hack-day setup; the deploy token is scoped t
 
 The official [Charity Commission API](https://api-portal.charitycommission.gov.uk/) requires a developer-hub key. This app uses OpenCharities’ public mirror of register data so demos run without that key.
 
+### Place data (London)
+
+Exported to `static/place/` by `scripts/place/`. Each layer and value in the app carries its own source, date and licence.
+
+| Publisher | Licence |
+| --- | --- |
+| Office for National Statistics (Open Geography Portal, Nomis) | OGL v3.0 |
+| Charity Commission for England and Wales; postcodes.io (ONS Postcode Directory) | OGL v3.0 |
+| Ministry of Housing, Communities and Local Government; Department for Work and Pensions; Department for Education; Department for Transport; Department for Energy Security and Net Zero | OGL v3.0 |
+| NHS England; Care Quality Commission | OGL v3.0 |
+| UK Charity Activity Tags (UK-CAT) | CC BY 4.0 |
+| Open Sessions; Sport England | CC BY 4.0 |
+| OpenStreetMap contributors | ODbL 1.0 |
+| Overture Maps Foundation | CDLA-Permissive-2.0 |
+| 360Giving GrantNav (data published by each funder) | CC BY-SA 4.0, plus each publisher's own licence |
+
+Attribution: contains public sector information licensed under the Open Government Licence v3.0. Contains OS data © Crown copyright and database right. Map data © OpenStreetMap contributors, available under the Open Database Licence. Includes data from Overture Maps Foundation.
+
+Directories without an open licence (for example the Kingston and Hounslow service directories) are not included.
+
 ---
 
 ## Safety and data policy
 
-Aligned with hack-day infrastructure terms:
-
-- Use **public register** text only. Do not load real personal data or confidential casework into the app or into AI briefs.
-- Do not commit secrets. Keys belong in `.env.development.local` or the project Environment panel.
-- Repository is public; only contribute material you have rights to share.
-- LLM credit is for **runtime** app features, not for coding agents that write this repository.
+- Use **public register** text and openly licensed data only. Do not load real personal data or confidential casework into the app or into AI briefs.
+- Do not commit secrets. Keys belong in `.env.development.local` or Worker secrets.
+- The repository is public; only contribute material you have the rights to share.
+- Place shows shared trustees as counts only, never names or IDs.
+- A registered address is not treated as a service location, and missing data is shown as missing, never as zero.
 
 School / PTA / preschool-style names are filtered by default because they dominate register search noise for service-charity peer matching. That filter is a product default, not a legal classification.
 
@@ -183,26 +208,42 @@ School / PTA / preschool-style names are filtered by default because they domina
 
 ## Walkthrough
 
-1. Open `/` (or the live URL). Allow location if you want “Near me”; otherwise enter a postcode (e.g. `E2 7DG`).
+1. Open `/`. Allow location if you want “Near me”; otherwise enter a postcode (e.g. `E2 7DG`).
 2. Search a purpose such as `refugees` or `homelessness`, or a charity number plus postcode.
 3. Inspect peers on the map and list; open websites / register profiles as needed.
-4. Open **Compare** — three top peers are selected by default; generate a brief if OpenRouter is configured.
+4. Open **Collaborate**: three top peers are selected by default; generate a brief if OpenRouter is configured.
 5. Open **Trustees** for shared-board structure in the current result set.
 6. Use **Settings** for defaults (radius, register, income, map, organisation profile, export / brief options).
-7. Choose **Explore funders** below your search results (or the **Funders** tab), describe the project, enter the amount and confirm the location, then press **Find funding**. Switch back to Workspace or Compare without losing the form or results. For a standalone prefilled example, open `/funders?demo=youth-club`; the charity and awards are real and the project brief is illustrative.
+7. Choose **Explore funders** below your search results (or the **Funders** tab), describe the project, enter the amount and confirm the location, then press **Find funding**. Switch back to Workspace or Collaborate without losing the form or results. For a standalone prefilled example, open `/funders?demo=youth-club`; the charity and awards are real and the project brief is illustrative.
+8. Switch on **Place** (or open `/?place=1`) to see London layers and the Around me, Needs vs provision and Expansion candidates modes for the current search. Click a borough to open its area profile.
 
 ---
 
 ## Operational notes
 
 - **URL is the API for search.** Sharing a filtered URL reproduces the same query.
-- **Compare limit is fixed at 3** in product behaviour (settings and client enforce this).
+- **Collaborate shortlist is fixed at 3** in product behaviour (settings and client enforce this).
 - **Peer result count** is configurable in Settings (clamped server-side, typically 10–28).
 - **AI briefs** never invent contact details; they are instructed to use only supplied register facts, with a heuristic fallback when the model is unavailable.
-- Typecheck with `pnpm check` before pushing; deploy is automatic from `main`.
+- Typecheck with `pnpm check` and run `pnpm test:place` before pushing. Once deployment is set up, every push to `main` deploys.
+
+---
+
+## Origin and credits
+
+This project started at **Charity Tools Hack Day #1** on 4 December 2026 as [poteris-hackday-projects/hd1-charity-toolkit](https://github.com/poteris-hackday-projects/hd1-charity-toolkit). That repository stays the hack-day version. This repository continues it independently, maintained by Lingyi Wang ([@ivorywanglw](https://github.com/ivorywanglw)). It is not affiliated with or endorsed by Poteris or the hack-day organisers.
+
+Contributors to the hack-day version:
+
+- Sagar Gondaliya ([@sagar-gondaliya](https://github.com/sagar-gondaliya))
+- Varvara Mikhailova ([@nolongerlaugh](https://github.com/nolongerlaugh))
+- Peyman ([@peymanity](https://github.com/peymanity))
+- Lingyi Wang ([@ivorywanglw](https://github.com/ivorywanglw))
+
+The full commit history is kept, so every contribution stays attributed. Thanks to Poteris for running the hack day and its infrastructure.
 
 ---
 
 ## Licence
 
-GNU Affero General Public License v3.0 or later — see [`LICENSE`](./LICENSE).
+GNU Affero General Public License v3.0 or later — see [`LICENSE`](./LICENSE). Copyright in each contribution stays with its author. If you run a modified version as a network service, the AGPL requires you to offer its users the corresponding source code, for example with a link to your repository.

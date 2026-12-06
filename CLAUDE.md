@@ -1,4 +1,4 @@
-# hd1-charity-toolkit
+# charity-partnership-finder
 
 See `README.md` for the app, stack and commands.
 
@@ -6,7 +6,7 @@ See `README.md` for the app, stack and commands.
 
 ### Issue tracker
 
-GitHub Issues on the contributor fork `ivorywanglw/hd1-charity-toolkit` (PRs go to upstream). See `docs/agents/issue-tracker.md`.
+GitHub Issues on `ivorywanglw/charity-partnership-finder`; pull requests target its `main`. See `docs/agents/issue-tracker.md`.
 
 ### Triage labels
 

@@ -1,8 +1,8 @@
 # Issue tracker: GitHub
 
-Issues and specs for this work live as GitHub issues on the contributor fork **ivorywanglw/hd1-charity-toolkit**, not on the upstream repo (the contributor has read-only access upstream and cannot apply labels there). Use the `gh` CLI for all operations.
+Issues and specs live as GitHub issues on **ivorywanglw/charity-partnership-finder**. Use the `gh` CLI for all operations.
 
-Remotes: `origin` is the fork, `upstream` is `poteris-hackday-projects/hd1-charity-toolkit`. `gh repo set-default ivorywanglw/hd1-charity-toolkit` makes `gh` target the fork. Pull requests still go from the fork to upstream `main` (`gh pr create --repo poteris-hackday-projects/hd1-charity-toolkit`).
+Remotes: `origin` is this repository; `upstream` is the original hack-day repository, `poteris-hackday-projects/hd1-charity-toolkit`, kept for reference only. `gh repo set-default ivorywanglw/charity-partnership-finder` makes `gh` target this repository. Pull requests go to `main` here, not upstream.
 
 ## Conventions
 
@@ -14,7 +14,7 @@ Remotes: `origin` is the fork, `upstream` is `poteris-hackday-projects/hd1-chari
 - **Apply / remove labels**: `gh issue edit <number> --add-label "..."` / `--remove-label "..."`
 - **Close**: `gh issue close <number> --comment "..."`
 
-Always target the fork for issues (it is the `gh` default repo; pass `--repo ivorywanglw/hd1-charity-toolkit` if in doubt).
+Always target this repository for issues (it is the `gh` default repo; pass `--repo ivorywanglw/charity-partnership-finder` if in doubt).
 
 ## Pull requests as a triage surface
 
